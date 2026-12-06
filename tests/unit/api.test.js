@@ -58,6 +58,15 @@ describe('访问日志服务', () => {
     expect(res.body).toEqual({ error: 'invalid_request' })
   })
 
+  test('请求体超过 16kb 返回 413 invalid_request', async () => {
+    const res = await request(app)
+      .post('/api/log')
+      .send({ region: 'x'.repeat(20 * 1024) })
+
+    expect(res.status).toBe(413)
+    expect(res.body).toEqual({ error: 'invalid_request' })
+  })
+
   test('未知路由返回 JSON 404', async () => {
     const res = await request(app).get('/nope')
 

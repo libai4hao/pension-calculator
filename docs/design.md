@@ -26,10 +26,10 @@
 | 项目 | 现用方案 | 草稿中的备选 | 取舍原因 |
 | --- | --- | --- | --- |
 | 构建 | Vue CLI 5 + webpack | Vite | 项目始于 Vue CLI 脚手架，迁移无收益 |
-| 组件组织 | 单页面 + 单组件 | router + views + store 分层 | 只有一个计算页，分层只增加跳转成本 |
+| 组件组织 | 单页面 + App 壳与一个业务组件 | router + views + store 分层 | 只有一个计算页，分层只增加跳转成本 |
 | 计算逻辑 | `src/composables/usePensionCalculator.js` | 组件内 methods | 逻辑与视图分离，便于单测 |
 | 规则配置 | `src/data/rules.json`（地区 → 年份 → 系数） | `config/config.json` 多国家树 | 只服务国内省市，两层结构够用 |
-| 状态管理 | 组件内 `ref` | Vuex | 无跨页共享状态 |
+| 状态管理 | 组件内 `reactive` 表单 + `ref` | Vuex | 无跨页共享状态 |
 | 定位 | 用户手选地区 | ipinfo.io 自动定位 | 避免外部依赖与隐私问题，且地区本就影响测算结果，应由用户确认 |
 | 统计 | 仅后端预留日志接口 | Chart.js 统计页 | 无运营需求，前端也未接入 |
 
@@ -91,7 +91,7 @@
 1. 在 `rules.json` 加一个地区 key，并写入该地区各年份的规则
 2. 在 `src/locales/zh.json` 与 `src/locales/en.json` 的 `regions` 下补该地区的显示名
 
-第 2 步不能省：界面下拉框用 `t('regions.<key>')` 取显示名，只加规则不加文案时，选项会显示成 `regions.<key>`。
+第 2 步不能省：界面下拉框用 `regionLabel()` 取显示名，命中 `regions.<key>` 就用文案，没命中会回落成地区 key（显示 `shanghai`）。不崩，但用户看不懂，所以文案仍要补。
 
 ### 新增规则年份
 
@@ -105,15 +105,15 @@
 - `POST /api/log`：只接受 `{ region }`，`ip` 取请求来源 `req.ip`，不接受客户端传入
 - `region` 缺失、非字符串或超过 32 字符返回 `400 invalid_region`
 - MongoDB 未连接时直接返回 `503 storage_unavailable`，不用 mongoose 缓冲等 10 秒超时
-- 未知路由统一 `404 {"error":"not_found"}`，请求体非法时由兜底错误处理返回 `400 invalid_request`
+- 未知路由统一 `404 {"error":"not_found"}`；请求体不是合法 JSON 返回 `400 invalid_request`，超过 16kb 返回 `413 invalid_request`
 - 配置走环境变量 `PORT`、`MONGO_URI`，`.env` 固定从仓库根目录读取（参考 `.env.example`）
 
 注意：前端当前**没有**调用该接口，服务只是预留。若要接入，应在计算成功时上报；上报不阻塞计算结果展示，失败静默即可。
 
 ## 6. 构建产物
 
-- 首屏只加载 `chunk-vendors`、`index` 与 CSS，约 174 KB（未压缩），不含任何导出依赖
-- `export-pdf`（jspdf，约 350 KB）与 `export-image`（html2canvas，约 200 KB，其依赖拆到数字命名的异步 chunk）只在点击导出时加载，`dist/index.html` 里没有 prefetch 链接
+- 首屏只加载 `chunk-vendors`、`index` 与 CSS，约 170 KB（未压缩），不含任何导出依赖
+- `export-pdf`（jspdf，约 350 KB）与 `export-image`（只有调用处的薄封装，约 8 KB；html2canvas 本体约 200 KB 连同约 142 KB 依赖落在数字命名的异步 chunk）只在点击导出时加载，`dist/index.html` 里没有 prefetch 链接
 - `vue.config.js` 把 `performance.maxAssetSize` 放宽到 400 KB：这两个第三方库是按需加载的导出能力，不属于首屏负担；入口包一旦变大，`maxEntrypointSize` 仍会告警
 - 浏览器目标由 `package.json` 的 `browserslist` 决定，调整后跑 `npx update-browserslist-db@latest` 同步 caniuse-lite，否则每次构建都会提示数据过期
 

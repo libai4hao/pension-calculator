@@ -10,7 +10,7 @@
 - 输出三段式明细：基础养老金、个人账户养老金、过渡性养老金
 - 本人指数化月平均缴费工资可选，留空按缴费指数 1.0 处理
 - 计发月数优先读规则配置，缺失的年龄回落到国标 40~70 岁表
-- 结果可导出为 JSON / PNG / PDF（PNG、PDF 依赖按需动态加载，首屏约 174 KB，不含导出依赖）
+- 结果可导出为 JSON / PNG / PDF（PNG、PDF 依赖按需动态加载，首屏约 170 KB，不含导出依赖）
 - 中英文双语，按浏览器语言自动切换
 - 可选的访问日志服务：Express + MongoDB（前端暂未接入）
 
@@ -92,7 +92,8 @@ MONGO_URI=mongodb://127.0.0.1:27017/pension_calculator
 返回码：
 
 - `201` 写入成功
-- `400 invalid_request` 请求体不是合法 JSON 或超出 16kb
+- `400 invalid_request` 请求体不是合法 JSON
+- `413 invalid_request` 请求体超过 16kb
 - `400 invalid_region` 缺 region、不是字符串或超过 32 字符
 - `503 storage_unavailable` MongoDB 未连接（直接失败，不用 mongoose 缓冲等超时）
 - `404 not_found` 未知路径统一返回 JSON
