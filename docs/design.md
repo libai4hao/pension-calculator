@@ -49,11 +49,16 @@
 - 系数全部取自 `rules.json`，缺省值为 `basePensionFactor = 0.01`、`transitionPensionFactor = 0.01`、`transitionCoverage = 1`
 - 计发月数优先读 `rules.distributionMonths[年龄]`，缺省回落到国标 40~70 岁计发月数表；年龄不在表中直接报错，不返回 NaN
 
-输入校验（前端与计算函数各做一遍，前端负责提示，函数负责兜底）：
+输入校验只有一份，放在 `validateInputs()` 里，组件与 `calculatePension()` 共用：
 
 - 平均工资 > 0
 - 缴费年限、个人账户余额、过渡年限 >= 0
 - 退休年龄 40~70 岁
+- 指数化工资可留空（按 1.0 处理），填了必须 > 0，不再静默回退成平均工资
+
+`validateInputs()` 返回 `{ 字段名: 错误码 }`，错误码与字段同名；计算层遇到规则缺失等异常时抛 `Error` 并挂 `code`。文案统一在 `src/locales/*.json` 的 `errors.<code>` 下维护，逻辑层不出现自然语言，英文界面不会冒出中文报错。
+
+可用的错误码：`averageSalary`、`indexedSalary`、`contributionYears`、`personalAccountBalance`、`transitionYears`、`retirementAge`、`regionNotFound`、`versionNotFound`、`distributionMonths`、`exportFailed`、`unknown`。
 
 ## 4. 规则配置
 
@@ -94,10 +99,13 @@
 
 ## 5. 访问日志服务
 
-`server/` 是一个独立可选的 Express 服务，与前端构建产物无关：
+`server/` 是一个独立可选的 Express 服务，与前端构建产物无关。`server/app.js` 只组装应用，`server/index.js` 负责读环境变量、连 Mongo、监听端口与优雅退出，拆开是为了让接口测试直接挂 supertest。
 
-- `POST /api/log`：写一条 `UserLog{ ip, region, accessTime }`
-- `GET /health`：返回 `{ status, mongo }`，MongoDB 未连上时 `mongo` 为 `false`，服务仍可用
-- 配置走环境变量 `PORT`、`MONGO_URI`，也可放在根目录 `.env`（参考 `.env.example`）
+- `GET /health`：返回 `{ status, mongo, uptime }`，MongoDB 未连上时 `mongo` 为 `false`，服务仍可用
+- `POST /api/log`：只接受 `{ region }`，`ip` 取请求来源 `req.ip`，不接受客户端传入
+- `region` 缺失、非字符串或超过 32 字符返回 `400 invalid_region`
+- MongoDB 未连接时直接返回 `503 storage_unavailable`，不用 mongoose 缓冲等 10 秒超时
+- 未知路由统一 `404 {"error":"not_found"}`，请求体非法时由兜底错误处理返回 `400 invalid_request`
+- 配置走环境变量 `PORT`、`MONGO_URI`，`.env` 固定从仓库根目录读取（参考 `.env.example`）
 
-注意：前端当前**没有**调用该接口，服务只是预留。若要接入，应在计算成功时上报，且需先补入参校验，避免任意 body 直接入库。
+注意：前端当前**没有**调用该接口，服务只是预留。若要接入，应在计算成功时上报；上报不阻塞计算结果展示，失败静默即可。

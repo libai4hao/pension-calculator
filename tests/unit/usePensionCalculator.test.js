@@ -1,8 +1,11 @@
 import {
+  DEFAULT_INPUTS,
   calculatePension,
-  getRegions,
-  getVersions,
   getDistributionMonths,
+  getRegions,
+  getRules,
+  getVersions,
+  validateInputs,
 } from '@/composables/usePensionCalculator'
 
 const baseInput = {
@@ -13,6 +16,16 @@ const baseInput = {
   transitionYears: 10,
   selectedRegion: 'shanghai',
   selectedVersion: '2023',
+}
+
+/** 取出抛出的错误码，没抛错时返回 undefined */
+const codeOf = (fn) => {
+  try {
+    fn()
+    return undefined
+  } catch (error) {
+    return error.code
+  }
 }
 
 describe('usePensionCalculator', () => {
@@ -83,20 +96,80 @@ describe('usePensionCalculator', () => {
     expect(getDistributionMonths('shanghai', '2023', 63)).toBe(117)
   })
 
-  test('越界的退休年龄抛出可读错误', () => {
-    expect(() => calculatePension({ ...baseInput, retirementAge: 35 })).toThrow(/计发月数/)
+  describe('校验', () => {
+    test('合法输入不返回错误', () => {
+      expect(validateInputs(baseInput)).toEqual({})
+    })
+
+    test('默认值本身通过校验', () => {
+      expect(validateInputs(DEFAULT_INPUTS)).toEqual({})
+    })
+
+    test('逐项返回与字段同名的错误码', () => {
+      expect(validateInputs({ ...baseInput, averageSalary: 0 })).toEqual({
+        averageSalary: 'averageSalary',
+      })
+      expect(validateInputs({ ...baseInput, contributionYears: -1 })).toEqual({
+        contributionYears: 'contributionYears',
+      })
+      expect(validateInputs({ ...baseInput, personalAccountBalance: -1 })).toEqual({
+        personalAccountBalance: 'personalAccountBalance',
+      })
+      expect(validateInputs({ ...baseInput, transitionYears: -1 })).toEqual({
+        transitionYears: 'transitionYears',
+      })
+      expect(validateInputs({ ...baseInput, retirementAge: 39 })).toEqual({
+        retirementAge: 'retirementAge',
+      })
+      expect(validateInputs({ ...baseInput, retirementAge: 71 })).toEqual({
+        retirementAge: 'retirementAge',
+      })
+    })
+
+    test('指数化工资留空合法，填 0 报错而不是静默回退', () => {
+      expect(validateInputs({ ...baseInput, indexedSalary: '' })).toEqual({})
+      expect(validateInputs({ ...baseInput, indexedSalary: 0 })).toEqual({
+        indexedSalary: 'indexedSalary',
+      })
+    })
   })
 
-  test('未配置的地区或年份抛出错误', () => {
-    expect(() => calculatePension({ ...baseInput, selectedRegion: 'beijing' })).toThrow(/计算规则/)
-    expect(() => calculatePension({ ...baseInput, selectedVersion: '2022' })).toThrow(/计算规则/)
-  })
+  describe('错误码', () => {
+    test('计算前先走校验', () => {
+      expect(codeOf(() => calculatePension({ ...baseInput, averageSalary: 0 }))).toBe(
+        'averageSalary'
+      )
+      expect(codeOf(() => calculatePension({ ...baseInput, contributionYears: -1 }))).toBe(
+        'contributionYears'
+      )
+      expect(codeOf(() => calculatePension({ ...baseInput, personalAccountBalance: -1 }))).toBe(
+        'personalAccountBalance'
+      )
+      expect(codeOf(() => calculatePension({ ...baseInput, transitionYears: -1 }))).toBe(
+        'transitionYears'
+      )
+      expect(codeOf(() => calculatePension({ ...baseInput, retirementAge: 35 }))).toBe(
+        'retirementAge'
+      )
+    })
 
-  test('非法输入被拦截', () => {
-    expect(() => calculatePension({ ...baseInput, averageSalary: 0 })).toThrow(/平均工资/)
-    expect(() => calculatePension({ ...baseInput, contributionYears: -1 })).toThrow(/缴费年限/)
-    expect(() => calculatePension({ ...baseInput, personalAccountBalance: -1 })).toThrow(
-      /个人账户余额/
-    )
+    test('未配置的地区或年份返回 regionNotFound / versionNotFound', () => {
+      expect(codeOf(() => calculatePension({ ...baseInput, selectedRegion: 'beijing' }))).toBe(
+        'regionNotFound'
+      )
+      expect(codeOf(() => calculatePension({ ...baseInput, selectedVersion: '2022' }))).toBe(
+        'versionNotFound'
+      )
+      expect(codeOf(() => getRules('beijing', '2023'))).toBe('regionNotFound')
+      expect(codeOf(() => getRules('shanghai', '2022'))).toBe('versionNotFound')
+    })
+
+    test('错误 message 与 code 一致，便于日志定位', () => {
+      try {
+        calculatePension({ ...baseInput, averageSalary: 0 })
+      } catch (error) {
+        expect(error.message).toBe('averageSalary')
+      }
+    })
   })
 })

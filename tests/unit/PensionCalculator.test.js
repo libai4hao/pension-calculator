@@ -2,13 +2,14 @@ import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import PensionCalculator from '@/components/PensionCalculator.vue'
 import zh from '@/locales/zh.json'
+import en from '@/locales/en.json'
 
-const createWrapper = () => {
+const createWrapper = (locale = 'zh') => {
   const i18n = createI18n({
     legacy: false,
-    locale: 'zh',
+    locale,
     fallbackLocale: 'zh',
-    messages: { zh },
+    messages: { zh, en },
   })
 
   return mount(PensionCalculator, {
@@ -39,10 +40,40 @@ describe('PensionCalculator.vue', () => {
     expect(wrapper.find('.result').exists()).toBe(false)
   })
 
+  test('英文环境下校验错误也走英文文案', async () => {
+    const wrapper = createWrapper('en')
+    await wrapper.find('#averageSalary').setValue(0)
+    await wrapper.find('form').trigger('submit')
+
+    expect(wrapper.text()).toContain('Please enter an average wage greater than 0.')
+    expect(wrapper.text()).not.toContain('请输入大于 0 的平均工资')
+  })
+
   test('切换地区后年份选项同步刷新', async () => {
     const wrapper = createWrapper()
     await wrapper.find('#region').setValue('chongqing')
 
     expect(wrapper.find('#version').element.value).toBe('2023')
+  })
+
+  test('重置后回到默认输入并清空结果', async () => {
+    const wrapper = createWrapper()
+    await wrapper.find('#averageSalary').setValue(12000)
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.find('.result').exists()).toBe(true)
+
+    await wrapper.findAll('button')[1].trigger('click')
+
+    expect(wrapper.find('#averageSalary').element.value).toBe('8000')
+    expect(wrapper.find('.result').exists()).toBe(false)
+  })
+
+  test('导出按钮不参与截图', async () => {
+    const wrapper = createWrapper()
+    await wrapper.find('form').trigger('submit')
+
+    const actions = wrapper.findAll('.result .actions')
+    expect(actions).toHaveLength(1)
+    expect(actions[0].attributes('data-html2canvas-ignore')).toBe('true')
   })
 })

@@ -38,6 +38,40 @@ const DEFAULT_DISTRIBUTION_MONTHS = {
   70: 56,
 }
 
+/** 退休年龄可选范围，与计发月数表一致 */
+export const RETIREMENT_AGE_MIN = 40
+export const RETIREMENT_AGE_MAX = 70
+
+/** 表单默认值：组件初始化与重置共用，避免两处硬编码 */
+export const DEFAULT_INPUTS = Object.freeze({
+  averageSalary: 8000,
+  indexedSalary: '',
+  contributionYears: 30,
+  personalAccountBalance: 120000,
+  retirementAge: 60,
+  transitionYears: 0,
+})
+
+const round2 = (value) => Math.round(value * 100) / 100
+
+const toNumber = (value, fallback = 0) => {
+  if (value === '' || value === null || value === undefined) return fallback
+  const n = Number(value)
+  return Number.isFinite(n) ? n : fallback
+}
+
+const isBlank = (value) => value === '' || value === null || value === undefined
+
+/**
+ * 抛出带错误码的错误。错误码与 locales 里的 errors.<code> 一一对应，
+ * 计算层只产出错误码，不产出任何自然语言文案。
+ */
+const fail = (code) => {
+  const error = new Error(code)
+  error.code = code
+  throw error
+}
+
 /** 可用的地区列表 */
 export function getRegions() {
   return Object.keys(pensionRules)
@@ -48,16 +82,14 @@ export function getVersions(region) {
   return Object.keys(pensionRules[region] || {}).sort((a, b) => Number(b) - Number(a))
 }
 
-/** 取某地区某年的规则，找不到时抛出可读的错误 */
+/** 取某地区某年的规则，找不到时抛出 regionNotFound / versionNotFound */
 export function getRules(region, version) {
   const regionRules = pensionRules[region]
-  if (!regionRules) {
-    throw new Error(`未配置该地区的计算规则: ${region}`)
-  }
+  if (!regionRules) fail('regionNotFound')
+
   const rules = regionRules[version]
-  if (!rules) {
-    throw new Error(`未配置该年份的计算规则: ${region} / ${version}`)
-  }
+  if (!rules) fail('versionNotFound')
+
   return rules
 }
 
@@ -65,20 +97,43 @@ export function getRules(region, version) {
 export function getDistributionMonths(region, version, retirementAge) {
   const rules = getRules(region, version)
   const age = Number(retirementAge)
-  const fromRules = rules.distributionMonths && rules.distributionMonths[age]
-  const months = fromRules || DEFAULT_DISTRIBUTION_MONTHS[age]
-  if (!months) {
-    throw new Error(`不支持该退休年龄的计发月数: ${age}`)
-  }
+  const months =
+    (rules.distributionMonths && rules.distributionMonths[age]) || DEFAULT_DISTRIBUTION_MONTHS[age]
+  if (!months) fail('distributionMonths')
   return months
 }
 
-const round2 = (value) => Math.round(value * 100) / 100
+/**
+ * 校验表单输入，返回 { 字段名: 错误码 }，全部合法时返回空对象。
+ * 错误码与字段名同名，界面按 errors.<code> 取文案。
+ */
+export function validateInputs(input = {}) {
+  const errors = {}
 
-const toNumber = (value, fallback = 0) => {
-  if (value === '' || value === null || value === undefined) return fallback
-  const n = Number(value)
-  return Number.isFinite(n) ? n : fallback
+  if (!(toNumber(input.averageSalary) > 0)) {
+    errors.averageSalary = 'averageSalary'
+  }
+  if (toNumber(input.contributionYears) < 0) {
+    errors.contributionYears = 'contributionYears'
+  }
+  if (toNumber(input.personalAccountBalance) < 0) {
+    errors.personalAccountBalance = 'personalAccountBalance'
+  }
+  if (toNumber(input.transitionYears) < 0) {
+    errors.transitionYears = 'transitionYears'
+  }
+
+  const age = Number(input.retirementAge)
+  if (!Number.isFinite(age) || age < RETIREMENT_AGE_MIN || age > RETIREMENT_AGE_MAX) {
+    errors.retirementAge = 'retirementAge'
+  }
+
+  // 指数化工资可以留空（按指数 1.0 处理），但填了就必须是正数，不再静默回退
+  if (!isBlank(input.indexedSalary) && !(toNumber(input.indexedSalary, NaN) > 0)) {
+    errors.indexedSalary = 'indexedSalary'
+  }
+
+  return errors
 }
 
 /**
@@ -86,46 +141,33 @@ const toNumber = (value, fallback = 0) => {
  *
  * 基础养老金   = (全省上年度在岗职工月平均工资 + 本人指数化月平均缴费工资) / 2 × 缴费年限 × 计发比例
  * 个人账户养老金 = 个人账户余额 / 计发月数
- * 过渡性养老金  = 本人指数化月平均缴费工资 × 过渡年限 × 过渡系数
+ * 过渡性养老金  = 本人指数化月平均缴费工资 × 过渡年限 × 过渡系数 × 覆盖比例
  *
  * 本人指数化月平均缴费工资不填时按 1.0 的缴费指数处理，即等于平均工资。
+ * 入参非法或规则缺失时抛出带 code 的错误，由调用方翻译。
  */
-export function calculatePension({
-  averageSalary,
-  indexedSalary,
-  contributionYears,
-  personalAccountBalance,
-  retirementAge,
-  transitionYears,
-  selectedRegion,
-  selectedVersion,
-}) {
+export function calculatePension(input = {}) {
+  const {
+    averageSalary,
+    indexedSalary,
+    contributionYears,
+    personalAccountBalance,
+    retirementAge,
+    transitionYears,
+    selectedRegion,
+    selectedVersion,
+  } = input
+
+  const firstError = Object.values(validateInputs(input))[0]
+  if (firstError) fail(firstError)
+
   const rules = getRules(selectedRegion, selectedVersion)
 
   const average = toNumber(averageSalary)
-  if (average <= 0) {
-    throw new Error('平均工资必须大于 0')
-  }
-
+  const indexed = isBlank(indexedSalary) ? average : toNumber(indexedSalary, average)
   const years = toNumber(contributionYears)
-  if (years < 0) {
-    throw new Error('缴费年限不能为负数')
-  }
-
   const balance = toNumber(personalAccountBalance)
-  if (balance < 0) {
-    throw new Error('个人账户余额不能为负数')
-  }
-
-  const indexed =
-    indexedSalary === undefined || indexedSalary === null || indexedSalary === ''
-      ? average
-      : toNumber(indexedSalary, average)
-
   const transition = toNumber(transitionYears)
-  if (transition < 0) {
-    throw new Error('过渡年限不能为负数')
-  }
 
   const months = getDistributionMonths(selectedRegion, selectedVersion, retirementAge)
 
@@ -149,5 +191,12 @@ export function calculatePension({
 
 /** 组合式函数入口，保持原有调用方式可用 */
 export default function usePensionCalculator() {
-  return { calculatePension, getRegions, getVersions, getRules, getDistributionMonths }
+  return {
+    calculatePension,
+    getRegions,
+    getVersions,
+    getRules,
+    getDistributionMonths,
+    validateInputs,
+  }
 }

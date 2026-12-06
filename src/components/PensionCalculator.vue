@@ -1,5 +1,5 @@
 <template>
-  <div class="pension-calculator">
+  <div ref="rootRef" class="pension-calculator">
     <header>
       <h1>{{ t('title') }}</h1>
       <p class="description">{{ t('description') }}</p>
@@ -13,7 +13,7 @@
           <label for="region">{{ t('region') }}</label>
           <select id="region" v-model="selectedRegion" @change="handleRegionChange">
             <option v-for="region in regions" :key="region" :value="region">
-              {{ t(`regions.${region}`) }}
+              {{ regionLabel(region) }}
             </option>
           </select>
         </div>
@@ -33,24 +33,25 @@
           <label for="averageSalary">{{ t('averageSalary') }}</label>
           <input
             id="averageSalary"
-            v-model.number="averageSalary"
+            v-model.number="form.averageSalary"
             type="number"
             min="0"
             step="100"
           />
-          <span v-if="errors.averageSalary" class="error">{{ errors.averageSalary }}</span>
+          <span v-if="errors.averageSalary" class="error">{{ errorText('averageSalary') }}</span>
         </div>
 
         <div class="form-group">
           <label for="indexedSalary">{{ t('indexedSalary') }}</label>
           <input
             id="indexedSalary"
-            v-model.number="indexedSalary"
+            v-model.number="form.indexedSalary"
             type="number"
             min="0"
             step="100"
             :placeholder="t('indexedSalaryPlaceholder')"
           />
+          <span v-if="errors.indexedSalary" class="error">{{ errorText('indexedSalary') }}</span>
         </div>
       </div>
 
@@ -59,25 +60,27 @@
           <label for="contributionYears">{{ t('workYears') }}</label>
           <input
             id="contributionYears"
-            v-model.number="contributionYears"
+            v-model.number="form.contributionYears"
             type="number"
             min="0"
             step="1"
           />
-          <span v-if="errors.contributionYears" class="error">{{ errors.contributionYears }}</span>
+          <span v-if="errors.contributionYears" class="error">
+            {{ errorText('contributionYears') }}
+          </span>
         </div>
 
         <div class="form-group">
           <label for="personalAccountBalance">{{ t('accountBalance') }}</label>
           <input
             id="personalAccountBalance"
-            v-model.number="personalAccountBalance"
+            v-model.number="form.personalAccountBalance"
             type="number"
             min="0"
             step="1000"
           />
           <span v-if="errors.personalAccountBalance" class="error">
-            {{ errors.personalAccountBalance }}
+            {{ errorText('personalAccountBalance') }}
           </span>
         </div>
       </div>
@@ -85,24 +88,26 @@
       <div class="form-row">
         <div class="form-group">
           <label for="retirementAge">{{ t('retirementAge') }}</label>
-          <select id="retirementAge" v-model.number="retirementAge">
+          <select id="retirementAge" v-model.number="form.retirementAge">
             <option v-for="age in ageOptions" :key="age" :value="age">
               {{ age }} {{ t('unit.age') }}
             </option>
           </select>
-          <span v-if="errors.retirementAge" class="error">{{ errors.retirementAge }}</span>
+          <span v-if="errors.retirementAge" class="error">{{ errorText('retirementAge') }}</span>
         </div>
 
         <div class="form-group">
           <label for="transitionYears">{{ t('transitionYears') }}</label>
           <input
             id="transitionYears"
-            v-model.number="transitionYears"
+            v-model.number="form.transitionYears"
             type="number"
             min="0"
             step="1"
           />
-          <span v-if="errors.transitionYears" class="error">{{ errors.transitionYears }}</span>
+          <span v-if="errors.transitionYears" class="error">
+            {{ errorText('transitionYears') }}
+          </span>
         </div>
       </div>
 
@@ -118,21 +123,21 @@
       <h2>{{ t('resultTitle') }}</h2>
       <p class="total">
         <span>{{ t('resultTotal') }}</span>
-        <strong>{{ result.total.toFixed(2) }} {{ t('yuan') }}</strong>
+        <strong>{{ formatAmount(result.total) }} {{ t('yuan') }}</strong>
       </p>
 
       <ul class="breakdown">
         <li>
           <span>{{ t('basePension') }}</span>
-          <span>{{ result.basePension.toFixed(2) }} {{ t('yuan') }}</span>
+          <span>{{ formatAmount(result.basePension) }} {{ t('yuan') }}</span>
         </li>
         <li>
           <span>{{ t('personalPension') }}</span>
-          <span>{{ result.personalPension.toFixed(2) }} {{ t('yuan') }}</span>
+          <span>{{ formatAmount(result.personalPension) }} {{ t('yuan') }}</span>
         </li>
         <li>
           <span>{{ t('transitionPension') }}</span>
-          <span>{{ result.transitionPension.toFixed(2) }} {{ t('yuan') }}</span>
+          <span>{{ formatAmount(result.transitionPension) }} {{ t('yuan') }}</span>
         </li>
         <li>
           <span>{{ t('monthsUsed') }}</span>
@@ -140,120 +145,124 @@
         </li>
         <li>
           <span>{{ t('indexedSalaryUsed') }}</span>
-          <span>{{ result.indexedSalary.toFixed(2) }} {{ t('yuan') }}</span>
+          <span>{{ formatAmount(result.indexedSalary) }} {{ t('yuan') }}</span>
         </li>
       </ul>
 
-      <div class="actions">
-        <button type="button" @click="exportJson">{{ t('exportJson') }}</button>
-        <button type="button" @click="exportPng">{{ t('exportPng') }}</button>
-        <button type="button" @click="exportPdf">{{ t('exportPdf') }}</button>
+      <div class="actions" data-html2canvas-ignore="true">
+        <button type="button" :disabled="!!exporting" @click="exportJson">
+          {{ t('exportJson') }}
+        </button>
+        <button type="button" :disabled="!!exporting" @click="exportPng">
+          {{ exporting === 'png' ? t('exporting') : t('exportPng') }}
+        </button>
+        <button type="button" :disabled="!!exporting" @click="exportPdf">
+          {{ exporting === 'pdf' ? t('exporting') : t('exportPdf') }}
+        </button>
       </div>
+
+      <p v-if="exportError" class="error">{{ exportError }}</p>
     </section>
   </div>
 </template>
 
 <script>
-import { ref, computed } from 'vue'
+import { reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { calculatePension, getRegions, getVersions } from '@/composables/usePensionCalculator'
-
-const AGE_MIN = 40
-const AGE_MAX = 70
+import {
+  DEFAULT_INPUTS,
+  RETIREMENT_AGE_MAX,
+  RETIREMENT_AGE_MIN,
+  calculatePension,
+  getRegions,
+  getVersions,
+  validateInputs,
+} from '@/composables/usePensionCalculator'
 
 export default {
   name: 'PensionCalculator',
   setup() {
-    const { t } = useI18n()
+    const { t, te } = useI18n()
 
-    const regions = ref(getRegions())
-    const selectedRegion = ref(regions.value[0] || 'shanghai')
+    const regions = getRegions()
+    const selectedRegion = ref(regions[0] || '')
     const versions = ref(getVersions(selectedRegion.value))
-    const selectedVersion = ref(versions.value[0] || '2023')
+    const selectedVersion = ref(versions.value[0] || '')
 
-    const averageSalary = ref(8000)
-    const indexedSalary = ref('')
-    const contributionYears = ref(30)
-    const personalAccountBalance = ref(120000)
-    const retirementAge = ref(60)
-    const transitionYears = ref(0)
+    const form = reactive({ ...DEFAULT_INPUTS })
 
-    const ageOptions = Array.from({ length: AGE_MAX - AGE_MIN + 1 }, (_, index) => AGE_MIN + index)
+    const ageOptions = Array.from(
+      { length: RETIREMENT_AGE_MAX - RETIREMENT_AGE_MIN + 1 },
+      (_, index) => RETIREMENT_AGE_MIN + index
+    )
 
     const result = ref(null)
     const errors = ref({})
     const ruleError = ref('')
+    const exportError = ref('')
+    const exporting = ref('')
+    const rootRef = ref(null)
+
+    /** 文案缺失时回落到地区 key，避免下拉框显示成 regions.xxx */
+    const regionLabel = (region) => (te(`regions.${region}`) ? t(`regions.${region}`) : region)
+
+    /** 错误码转文案，缺文案时回落到 errors.unknown */
+    const messageOf = (code) => {
+      const key = code ? `errors.${code}` : 'errors.unknown'
+      return te(key) ? t(key) : t('errors.unknown')
+    }
+
+    const errorText = (field) => messageOf(errors.value[field])
+
+    const formatAmount = (value) => Number(value).toFixed(2)
 
     const validate = () => {
-      errors.value = {}
-
-      if (!(Number(averageSalary.value) > 0)) {
-        errors.value.averageSalary = t('errors.averageSalary')
-      }
-      if (Number(contributionYears.value) < 0) {
-        errors.value.contributionYears = t('errors.contributionYears')
-      }
-      if (Number(personalAccountBalance.value) < 0) {
-        errors.value.personalAccountBalance = t('errors.personalAccountBalance')
-      }
-      if (Number(transitionYears.value) < 0) {
-        errors.value.transitionYears = t('errors.transitionYears')
-      }
-      if (retirementAge.value < AGE_MIN || retirementAge.value > AGE_MAX) {
-        errors.value.retirementAge = t('errors.retirementAge')
-      }
-
+      errors.value = validateInputs(form)
       return Object.keys(errors.value).length === 0
     }
 
     const handleCalculate = () => {
       ruleError.value = ''
+      exportError.value = ''
       result.value = null
       if (!validate()) return
 
       try {
         result.value = calculatePension({
-          averageSalary: averageSalary.value,
-          indexedSalary: indexedSalary.value,
-          contributionYears: contributionYears.value,
-          personalAccountBalance: personalAccountBalance.value,
-          retirementAge: retirementAge.value,
-          transitionYears: transitionYears.value,
+          ...form,
           selectedRegion: selectedRegion.value,
           selectedVersion: selectedVersion.value,
         })
       } catch (error) {
-        ruleError.value = error.message
+        ruleError.value = messageOf(error.code)
       }
     }
 
     const handleRegionChange = () => {
       versions.value = getVersions(selectedRegion.value)
-      selectedVersion.value = versions.value[0]
+      selectedVersion.value = versions.value[0] || ''
       result.value = null
+      ruleError.value = ''
+      exportError.value = ''
     }
 
     const resetForm = () => {
-      averageSalary.value = 8000
-      indexedSalary.value = ''
-      contributionYears.value = 30
-      personalAccountBalance.value = 120000
-      retirementAge.value = 60
-      transitionYears.value = 0
+      Object.assign(form, DEFAULT_INPUTS)
       result.value = null
       errors.value = {}
       ruleError.value = ''
+      exportError.value = ''
     }
 
     const exportPayload = () => ({
       region: selectedRegion.value,
       version: selectedVersion.value,
-      averageSalary: Number(averageSalary.value),
-      indexedSalary: indexedSalary.value === '' ? null : Number(indexedSalary.value),
-      contributionYears: Number(contributionYears.value),
-      personalAccountBalance: Number(personalAccountBalance.value),
-      retirementAge: Number(retirementAge.value),
-      transitionYears: Number(transitionYears.value),
+      averageSalary: Number(form.averageSalary),
+      indexedSalary: form.indexedSalary === '' ? null : Number(form.indexedSalary),
+      contributionYears: Number(form.contributionYears),
+      personalAccountBalance: Number(form.personalAccountBalance),
+      retirementAge: Number(form.retirementAge),
+      transitionYears: Number(form.transitionYears),
       result: result.value,
     })
 
@@ -267,50 +276,65 @@ export default {
     }
 
     const exportJson = () => {
-      if (!result.value) return
-      const blob = new Blob([JSON.stringify(exportPayload(), null, 2)], {
-        type: 'application/json',
-      })
-      const url = URL.createObjectURL(blob)
-      download(url, 'pension-result.json')
-      URL.revokeObjectURL(url)
+      if (!result.value || exporting.value) return
+      try {
+        const blob = new Blob([JSON.stringify(exportPayload(), null, 2)], {
+          type: 'application/json',
+        })
+        const url = URL.createObjectURL(blob)
+        download(url, 'pension-result.json')
+        URL.revokeObjectURL(url)
+      } catch (error) {
+        exportError.value = messageOf('exportFailed')
+      }
+    }
+
+    /** PNG / PDF 共用：截图当前卡片，导出按钮本身不参与截图 */
+    const capture = async () => {
+      if (!rootRef.value) throw new Error('root element missing')
+      // 按需加载，避免首屏把 html2canvas 打进来
+      const { default: html2canvas } = await import('html2canvas')
+      return html2canvas(rootRef.value)
     }
 
     const exportPng = async () => {
-      if (!result.value) return
-      const target = document.querySelector('.pension-calculator')
-      if (!target) return
-      // 按需加载，避免首屏把 html2canvas 打进来
-      const { default: html2canvas } = await import('html2canvas')
-      const canvas = await html2canvas(target)
-      download(canvas.toDataURL('image/png'), 'pension-result.png')
+      if (!result.value || exporting.value) return
+      exporting.value = 'png'
+      exportError.value = ''
+      try {
+        const canvas = await capture()
+        download(canvas.toDataURL('image/png'), 'pension-result.png')
+      } catch (error) {
+        exportError.value = messageOf('exportFailed')
+      } finally {
+        exporting.value = ''
+      }
     }
 
     const exportPdf = async () => {
-      if (!result.value) return
-      const target = document.querySelector('.pension-calculator')
-      if (!target) return
-      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
-        import('html2canvas'),
-        import('jspdf'),
-      ])
-      const canvas = await html2canvas(target)
-      const imageData = canvas.toDataURL('image/png')
-      const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' })
-      const pageWidth = pdf.internal.pageSize.getWidth()
-      const pageHeight = pdf.internal.pageSize.getHeight()
-      const margin = 40
-      const ratio = Math.min(
-        (pageWidth - margin * 2) / canvas.width,
-        (pageHeight - margin * 2) / canvas.height
-      )
-      const width = canvas.width * ratio
-      const height = canvas.height * ratio
-      pdf.addImage(imageData, 'PNG', margin, margin, width, height)
-      pdf.save('pension-result.pdf')
+      if (!result.value || exporting.value) return
+      exporting.value = 'pdf'
+      exportError.value = ''
+      try {
+        const canvas = await capture()
+        const { jsPDF } = await import('jspdf')
+        const imageData = canvas.toDataURL('image/png')
+        const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' })
+        const pageWidth = pdf.internal.pageSize.getWidth()
+        const pageHeight = pdf.internal.pageSize.getHeight()
+        const margin = 40
+        const ratio = Math.min(
+          (pageWidth - margin * 2) / canvas.width,
+          (pageHeight - margin * 2) / canvas.height
+        )
+        pdf.addImage(imageData, 'PNG', margin, margin, canvas.width * ratio, canvas.height * ratio)
+        pdf.save('pension-result.pdf')
+      } catch (error) {
+        exportError.value = messageOf('exportFailed')
+      } finally {
+        exporting.value = ''
+      }
     }
-
-    const isValid = computed(() => Object.keys(errors.value).length === 0)
 
     return {
       t,
@@ -318,17 +342,17 @@ export default {
       versions,
       selectedRegion,
       selectedVersion,
+      form,
       ageOptions,
-      averageSalary,
-      indexedSalary,
-      contributionYears,
-      personalAccountBalance,
-      retirementAge,
-      transitionYears,
       result,
       errors,
       ruleError,
-      isValid,
+      exportError,
+      exporting,
+      rootRef,
+      regionLabel,
+      errorText,
+      formatAmount,
       handleCalculate,
       handleRegionChange,
       resetForm,
@@ -422,6 +446,12 @@ button {
 button.primary {
   background: #4a6cf7;
   color: #fff;
+}
+
+button:disabled {
+  border-color: #c7c7c7;
+  color: #9a9a9a;
+  cursor: not-allowed;
 }
 
 .result {

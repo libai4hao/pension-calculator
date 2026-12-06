@@ -28,6 +28,7 @@
   "exportJson": "Export JSON",
   "exportPng": "Export image",
   "exportPdf": "Export PDF",
+  "exporting": "Exporting…",
   "unit": {
     "year": "yr",
     "age": "yrs old",
@@ -35,9 +36,15 @@
   },
   "errors": {
     "averageSalary": "Please enter an average wage greater than 0.",
+    "indexedSalary": "Indexed wage must be greater than 0. Leave it blank to use the average wage.",
     "contributionYears": "Contribution years cannot be negative.",
     "personalAccountBalance": "Account balance cannot be negative.",
     "transitionYears": "Transition years cannot be negative.",
-    "retirementAge": "Please choose a retirement age between 40 and 70."
+    "retirementAge": "Please choose a retirement age between 40 and 70.",
+    "regionNotFound": "No calculation rules are configured for this region.",
+    "versionNotFound": "No calculation rules are configured for this rule year.",
+    "distributionMonths": "No distribution months are defined for this retirement age.",
+    "exportFailed": "Export failed, please try again.",
+    "unknown": "Calculation failed, please check your input and try again."
   }
 }

@@ -51,9 +51,10 @@ src/
   data/rules.json                      地区 / 年份维度的规则配置
   locales/{zh,en}.json                 文案
   main.js                              i18n 初始化与挂载
-tests/unit/                            计算逻辑 + 组件挂载测试
+tests/unit/                            计算逻辑、组件、接口三类测试
 server/                                访问日志接口（可选）
-  index.js                             启动、Mongo 连接、健康检查
+  app.js                               组装 Express（便于接口测试）
+  index.js                             启动、Mongo 连接、优雅退出
   models/userLog.js                    日志 Schema
   routes/api.js                        POST /api/log
 docs/design.md                         需求边界、计算口径、规则扩展方式
@@ -81,12 +82,28 @@ PORT=3000
 MONGO_URI=mongodb://127.0.0.1:27017/pension_calculator
 ```
 
-接口只有 `POST /api/log` 与 `GET /health`，前端未调用；接入前需要补入参校验。
+### 接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/health` | 返回 `{ status, mongo, uptime }` |
+| `POST` | `/api/log` | 请求体 `{ "region": "shanghai" }`，写一条访问记录 |
+
+返回码：
+
+- `201` 写入成功
+- `400 invalid_request` 请求体不是合法 JSON 或超出 16kb
+- `400 invalid_region` 缺 region、不是字符串或超过 32 字符
+- `503 storage_unavailable` MongoDB 未连接（直接失败，不用 mongoose 缓冲等超时）
+- `404 not_found` 未知路径统一返回 JSON
+
+`ip` 一律取请求来源，不接受客户端传入。前端当前未调用这些接口。
 
 ## 开发约定
 
 - 格式化以 `.prettierrc` 为准（单引号、不加分号、行宽 100、LF），提交前跑 `yarn verify`
-- 计算逻辑只改 `src/composables/usePensionCalculator.js`，组件不重复实现公式
+- 计算逻辑只改 `src/composables/usePensionCalculator.js`，组件不重复实现公式与校验
+- 计算层只抛带 `code` 的错误，文案统一走 `locales/*.json` 的 `errors.<code>`，不在逻辑里写自然语言
 - 规则与文案要成对更新：`rules.json` 加地区，`locales/*.json` 同步加 `regions` 文案
 
 ## 已知限制

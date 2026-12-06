@@ -1,32 +1,33 @@
-require('dotenv').config()
+const path = require('path')
 
-const express = require('express')
+// .env 固定在仓库根目录，不随启动目录漂移
+require('dotenv').config({ path: path.join(__dirname, '..', '.env') })
+
 const mongoose = require('mongoose')
-const bodyParser = require('body-parser')
-const cors = require('cors')
-const apiRoutes = require('./routes/api')
+const createApp = require('./app')
 
-const app = express()
 const port = Number(process.env.PORT) || 3000
 const mongoUri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/pension_calculator'
 
-// MongoDB 不可用时不阻塞服务启动，只是日志接口会返回失败
+// MongoDB 不可用时不阻塞服务启动，日志接口直接返回 503
 mongoose.set('strictQuery', false)
 mongoose
   .connect(mongoUri, { serverSelectionTimeoutMS: 3000 })
   .then(() => console.log(`MongoDB connected: ${mongoUri}`))
   .catch((error) => {
-    console.warn(`MongoDB 连接失败，日志接口将不可用: ${error.message}`)
+    console.warn(`MongoDB 连接失败，日志接口将返回 503: ${error.message}`)
   })
 
-app.use(cors())
-app.use(bodyParser.json())
-app.use('/api', apiRoutes)
-
-app.get('/health', (req, res) => {
-  res.json({ status: 'ok', mongo: mongoose.connection.readyState === 1 })
-})
-
-app.listen(port, () => {
+const app = createApp()
+const server = app.listen(port, () => {
   console.log(`Server is running on http://localhost:${port}`)
 })
+
+const shutdown = () => {
+  server.close(() => {
+    mongoose.connection.close(false, () => process.exit(0))
+  })
+}
+
+process.on('SIGINT', shutdown)
+process.on('SIGTERM', shutdown)
