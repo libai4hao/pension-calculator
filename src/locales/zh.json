@@ -1,0 +1,43 @@
+{
+  "title": "养老金计算器",
+  "description": "选择地区和规则年份，填写缴费情况，估算每月养老金。",
+  "guide": "平均工资填当地上年度在岗职工月平均工资；本人指数化月平均缴费工资留空时按缴费指数 1.0 计算。",
+  "regions": {
+    "shanghai": "上海",
+    "chongqing": "重庆"
+  },
+  "region": "地区",
+  "version": "规则年份",
+  "averageSalary": "当地月平均工资（元）",
+  "indexedSalary": "本人指数化月平均缴费工资（元，选填）",
+  "indexedSalaryPlaceholder": "留空则等于平均工资",
+  "workYears": "缴费年限（年）",
+  "accountBalance": "个人账户余额（元）",
+  "retirementAge": "退休年龄",
+  "transitionYears": "过渡年限（年）",
+  "calculate": "计算",
+  "reset": "重置",
+  "resultTitle": "计算结果",
+  "resultTotal": "预计每月养老金",
+  "basePension": "基础养老金",
+  "personalPension": "个人账户养老金",
+  "transitionPension": "过渡性养老金",
+  "monthsUsed": "计发月数",
+  "indexedSalaryUsed": "用于计算的指数化工资",
+  "yuan": "元",
+  "exportJson": "导出 JSON",
+  "exportPng": "导出图片",
+  "exportPdf": "导出 PDF",
+  "unit": {
+    "year": "年",
+    "age": "岁",
+    "month": "个月"
+  },
+  "errors": {
+    "averageSalary": "请输入大于 0 的平均工资。",
+    "contributionYears": "缴费年限不能为负数。",
+    "personalAccountBalance": "个人账户余额不能为负数。",
+    "transitionYears": "过渡年限不能为负数。",
+    "retirementAge": "请选择 40~70 岁之间的退休年龄。"
+  }
+}

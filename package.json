@@ -5,20 +5,49 @@
   "scripts": {
     "serve": "vue-cli-service serve",
     "build": "vue-cli-service build",
-    "lint": "vue-cli-service lint"
+    "lint": "vue-cli-service lint",
+    "format": "prettier --write \"{src,tests,server}/**/*.{js,vue,json}\" \"*.js\"",
+    "format:check": "prettier --check \"{src,tests,server}/**/*.{js,vue,json}\" \"*.js\"",
+    "test:unit": "vue-cli-service test:unit",
+    "server": "node server/index.js",
+    "verify": "yarn format:check && yarn lint && yarn test:unit && yarn build"
+  },
+  "engines": {
+    "node": ">=18",
+    "yarn": ">=1.22"
   },
   "dependencies": {
+    "body-parser": "^1.20.2",
     "core-js": "^3.8.3",
-    "vue": "^3.2.13"
+    "cors": "^2.8.5",
+    "dotenv": "^16",
+    "express": "^4.18.2",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^2.5.1",
+    "mongoose": "^6.13.8",
+    "vue": "^3.2.13",
+    "vue-i18n": "^9.13.1"
   },
   "devDependencies": {
     "@babel/core": "^7.12.16",
     "@babel/eslint-parser": "^7.12.16",
     "@vue/cli-plugin-babel": "~5.0.0",
     "@vue/cli-plugin-eslint": "~5.0.0",
+    "@vue/cli-plugin-unit-jest": "~5.0.0",
     "@vue/cli-service": "~5.0.0",
+    "@vue/test-utils": "^2.2.6",
+    "@vue/vue3-jest": "~27.0.0",
     "eslint": "^7.32.0",
-    "eslint-plugin-vue": "^8.0.3"
+    "eslint-config-prettier": "^9",
+    "eslint-plugin-vue": "^8.0.3",
+    "prettier": "^3"
+  },
+  "jest": {
+    "preset": "@vue/cli-plugin-unit-jest",
+    "testMatch": [
+      "**/tests/unit/**/*.spec.[jt]s",
+      "**/tests/unit/**/*.test.[jt]s"
+    ]
   },
   "eslintConfig": {
     "root": true,
@@ -27,12 +56,23 @@
     },
     "extends": [
       "plugin:vue/vue3-essential",
-      "eslint:recommended"
+      "eslint:recommended",
+      "prettier"
     ],
     "parserOptions": {
       "parser": "@babel/eslint-parser"
     },
-    "rules": {}
+    "rules": {},
+    "overrides": [
+      {
+        "files": [
+          "tests/**/*.js"
+        ],
+        "env": {
+          "jest": true
+        }
+      }
+    ]
   },
   "browserslist": [
     "> 1%",

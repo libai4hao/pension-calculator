@@ -1,0 +1,28 @@
+{
+  "shanghai": {
+    "2023": {
+      "basePensionFactor": 0.01,
+      "transitionPensionFactor": 0.01,
+      "transitionCoverage": 1,
+      "distributionMonths": {
+        "50": 195,
+        "55": 170,
+        "60": 139,
+        "65": 101
+      }
+    }
+  },
+  "chongqing": {
+    "2023": {
+      "basePensionFactor": 0.01,
+      "transitionPensionFactor": 0.01,
+      "transitionCoverage": 1,
+      "distributionMonths": {
+        "50": 195,
+        "55": 170,
+        "60": 139,
+        "65": 101
+      }
+    }
+  }
+}

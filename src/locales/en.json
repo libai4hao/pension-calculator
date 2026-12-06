@@ -1,0 +1,43 @@
+{
+  "title": "Pension Calculator",
+  "description": "Pick a region and rule year, fill in your contribution details, and estimate the monthly pension.",
+  "guide": "Use the local average monthly wage of the previous year. If the indexed wage is left blank, a contribution index of 1.0 is assumed.",
+  "regions": {
+    "shanghai": "Shanghai",
+    "chongqing": "Chongqing"
+  },
+  "region": "Region",
+  "version": "Rule year",
+  "averageSalary": "Local average monthly wage (CNY)",
+  "indexedSalary": "Indexed average monthly wage (CNY, optional)",
+  "indexedSalaryPlaceholder": "Blank = same as average wage",
+  "workYears": "Contribution years",
+  "accountBalance": "Personal account balance (CNY)",
+  "retirementAge": "Retirement age",
+  "transitionYears": "Transition years",
+  "calculate": "Calculate",
+  "reset": "Reset",
+  "resultTitle": "Result",
+  "resultTotal": "Estimated monthly pension",
+  "basePension": "Base pension",
+  "personalPension": "Personal account pension",
+  "transitionPension": "Transitional pension",
+  "monthsUsed": "Distribution months",
+  "indexedSalaryUsed": "Indexed wage used",
+  "yuan": "CNY",
+  "exportJson": "Export JSON",
+  "exportPng": "Export image",
+  "exportPdf": "Export PDF",
+  "unit": {
+    "year": "yr",
+    "age": "yrs old",
+    "month": "months"
+  },
+  "errors": {
+    "averageSalary": "Please enter an average wage greater than 0.",
+    "contributionYears": "Contribution years cannot be negative.",
+    "personalAccountBalance": "Account balance cannot be negative.",
+    "transitionYears": "Transition years cannot be negative.",
+    "retirementAge": "Please choose a retirement age between 40 and 70."
+  }
+}

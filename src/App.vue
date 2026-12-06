@@ -1,16 +1,15 @@
 <template>
-  <img alt="Vue logo" src="./assets/logo.png">
-  <HelloWorld msg="Welcome to Your Vue.js App"/>
+  <PensionCalculator />
 </template>
 
 <script>
-import HelloWorld from './components/HelloWorld.vue'
+import PensionCalculator from './components/PensionCalculator.vue'
 
 export default {
   name: 'App',
   components: {
-    HelloWorld
-  }
+    PensionCalculator,
+  },
 }
 </script>
 
@@ -19,8 +18,12 @@ export default {
   font-family: Avenir, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  text-align: center;
   color: #2c3e50;
-  margin-top: 60px;
+  margin: 40px 16px 80px;
+}
+
+body {
+  margin: 0;
+  background: #fff;
 }
 </style>
