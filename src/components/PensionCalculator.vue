@@ -292,8 +292,10 @@ export default {
     /** PNG / PDF 共用：截图当前卡片，导出按钮本身不参与截图 */
     const capture = async () => {
       if (!rootRef.value) throw new Error('root element missing')
-      // 按需加载，避免首屏把 html2canvas 打进来
-      const { default: html2canvas } = await import('html2canvas')
+      // 按需加载，避免首屏把 html2canvas 打进来；chunk 名固定，便于在 dist 里辨认
+      const { default: html2canvas } = await import(
+        /* webpackChunkName: "export-image" */ 'html2canvas'
+      )
       return html2canvas(rootRef.value)
     }
 
@@ -317,7 +319,7 @@ export default {
       exportError.value = ''
       try {
         const canvas = await capture()
-        const { jsPDF } = await import('jspdf')
+        const { jsPDF } = await import(/* webpackChunkName: "export-pdf" */ 'jspdf')
         const imageData = canvas.toDataURL('image/png')
         const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' })
         const pageWidth = pdf.internal.pageSize.getWidth()

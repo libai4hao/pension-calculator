@@ -109,3 +109,11 @@
 - 配置走环境变量 `PORT`、`MONGO_URI`，`.env` 固定从仓库根目录读取（参考 `.env.example`）
 
 注意：前端当前**没有**调用该接口，服务只是预留。若要接入，应在计算成功时上报；上报不阻塞计算结果展示，失败静默即可。
+
+## 6. 构建产物
+
+- 首屏只加载 `chunk-vendors`、`index` 与 CSS，约 174 KB（未压缩），不含任何导出依赖
+- `export-pdf`（jspdf，约 350 KB）与 `export-image`（html2canvas，约 200 KB，其依赖拆到数字命名的异步 chunk）只在点击导出时加载，`dist/index.html` 里没有 prefetch 链接
+- `vue.config.js` 把 `performance.maxAssetSize` 放宽到 400 KB：这两个第三方库是按需加载的导出能力，不属于首屏负担；入口包一旦变大，`maxEntrypointSize` 仍会告警
+- 浏览器目标由 `package.json` 的 `browserslist` 决定，调整后跑 `npx update-browserslist-db@latest` 同步 caniuse-lite，否则每次构建都会提示数据过期
+
