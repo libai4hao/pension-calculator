@@ -77,11 +77,12 @@ src/
   data/ruleMeta.json                   规则更新时间与过时标记
   locales/{zh,en}.json                 文案
   main.js                              i18n 初始化与挂载
-tests/unit/                            计算逻辑、组件、接口、方案存储四类单测（Vitest）
+tests/unit/                            计算逻辑、组件、接口、方案存储与退出逻辑等单测（Vitest）
 tests/e2e/                             Playwright 冒烟、导出与 320/375/414px 窄屏检查
 server/                                访问日志接口（可选）
   app.js                               组装 Express（便于接口测试）
-  index.js                             启动、Mongo 连接、优雅退出
+  index.js                             启动、Mongo 连接与信号处理
+  shutdown.js                          优雅退出（关闭 HTTP 服务与 Mongoose 连接）
   models/userLog.js                    日志 Schema
   routes/api.js                        POST /api/log
 docs/design.md                         需求边界、计算口径、规则扩展方式
@@ -156,4 +157,5 @@ MONGO_URI=mongodb://127.0.0.1:27017/pension_calculator
 
 ## 许可
 
-本项目暂未添加开源许可证。
+- 项目代码暂未添加开源许可证。
+- 内置 PDF 字体 `src/assets/fonts/NotoSansSC-Subset.ttf` 来自 Noto Sans SC，适用 SIL Open Font License 1.1（见 `src/assets/fonts/OFL.txt`）。

@@ -5,6 +5,7 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env') })
 
 const mongoose = require('mongoose')
 const createApp = require('./app')
+const shutdown = require('./shutdown')
 
 const port = Number(process.env.PORT) || 3000
 // 默认只监听本机回环地址；需要外部访问时显式设置 HOST 并自行加鉴权/限流
@@ -25,11 +26,9 @@ const server = app.listen(port, host, () => {
   console.log(`Server is running on http://${host}:${port}`)
 })
 
-const shutdown = () => {
-  server.close(() => {
-    mongoose.connection.close(false, () => process.exit(0))
-  })
+const handleShutdown = () => {
+  shutdown({ server, connection: mongoose.connection })
 }
 
-process.on('SIGINT', shutdown)
-process.on('SIGTERM', shutdown)
+process.on('SIGINT', handleShutdown)
+process.on('SIGTERM', handleShutdown)

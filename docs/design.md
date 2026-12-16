@@ -27,7 +27,7 @@
 
 | 项目 | 现用方案 | 草稿中的备选 | 取舍原因 |
 | --- | --- | --- | --- |
-| 构建 | Vite 8.4 + `@vitejs/plugin-vue`（`build.target: es2020`），Node.js >= 22 | Vue CLI 5 + webpack | 已从 Vue CLI 迁移：构建约 0.7s、首屏体积约 174 KiB（原约 207 KiB），开发与测试共用 Vite 转换链 |
+| 构建 | Vite 8.4 + `@vitejs/plugin-vue`（`build.target: es2020`），Node.js >= 22 | Vue CLI 5 + webpack | 已从 Vue CLI 迁移：构建约 0.7s、首屏约 192 kB（原约 207 KiB），开发与测试共用 Vite 转换链 |
 | 包管理与脚本 | Bun 1.4.5 + `bunfig.toml`（npmmirror 镜像） | Yarn 1.22 / npm | 安装与脚本更快；Vite 构建与 Vitest 仍由 Node 运行，不强制使用 Bun 运行时 |
 | 测试 | Vitest 5 + jsdom（单测）、Playwright（E2E / 窄屏布局） | Jest 27 | 单测直接复用 Vite 别名与 Vue 插件；E2E 用真实浏览器覆盖导出 chunk 与 320/375/414px 布局 |
 | Lint | ESLint 9 Flat Config（`eslint.config.mjs`）+ eslint-plugin-vue 10 + Prettier 3 | Vue CLI 内置 ESLint 7 | 去掉 Vue CLI 插件耦合，规则集中在一个 Flat Config |
@@ -126,7 +126,7 @@
 
 ## 5. 访问日志服务
 
-`server/` 是一个独立可选的 Express 服务，与前端构建产物无关。`server/app.js` 只组装应用，`server/index.js` 负责读环境变量、连 Mongo、监听端口与优雅退出，拆开是为了让接口测试直接挂 supertest。
+`server/` 是一个独立可选的 Express 服务，与前端构建产物无关。`server/app.js` 只组装应用，`server/index.js` 负责读环境变量、连 Mongo、监听端口与信号处理，`server/shutdown.js` 负责优雅退出（先关闭 HTTP 服务，再以 Promise 方式关闭 Mongoose 连接后退出）；拆分便于接口测试直接挂 supertest，也让退出逻辑可单测。
 
 - `GET /health`：返回 `{ status, mongo, uptime }`，MongoDB 未连上时 `mongo` 为 `false`，服务仍可用
 - `POST /api/log`：只接受 `{ region }`，`ip` 取请求来源 `req.ip`，不接受客户端传入
@@ -144,7 +144,7 @@
 - 任一表单字段或规则年份变化不再清空旧结果，而是与 `lastCalculation` 的快照比对：不一致时标记 `isStale`，结果显示「已过期」提示与「重新计算」按钮并禁用导出；改回原值可恢复，重新计算后生成新快照
 - 已过期状态下重新计算会覆盖旧快照；切换地区或重置表单则清空结果与快照
 - 导出前写入 `exportedAt`（按当前语言格式化），导出失败时清空 `exportedAt` 并提示错误：JSON 载荷包含输入快照、`result`、`estimateRange`、`ruleMeta`、`exportedAt`、`disclaimer`；PNG 等待 DOM 更新后用 html2canvas 截图；PDF 等待 DOM 更新后按需加载 jsPDF、排版模块与字体，用 jsPDF 文本 API 排版（含合计、区间、分项、计算过程、规则依据、生成时间、页脚免责声明与页码，长内容按行/块自动分页）；导出按钮与方案区带 `data-html2canvas-ignore`（方案区不进入 PNG 截图，也不进入 PDF 文本内容）
-- 方案保存在 `localStorage` 的 `pension-calculator.saved-plans.v1`，结构为 `{ id, name, input, result, estimateRange, ruleMeta, savedAt }`，最多 3 个；读取时校验地区/版本、完整输入字段（复用 `validateInputs()`，虚账实记可选）、结果数值与系数（含 `virtualAccountPension` 与 `virtualAccountDivisor`）、粗估区间与规则元信息（`src/utils/schema.js`），并用当前规则重算比对输入与结果，不一致或损坏的数据过滤；旧版本方案缺少虚账实记字段时按 0 与 120 兜底兼容；删除需二次确认；写入失败时静默降级为仅当前页面有效；方案区不参与 PNG 截图
+- 方案保存在 `localStorage` 的 `pension-calculator.saved-plans.v1`，结构为 `{ id, name, input, result, estimateRange, ruleMeta, savedAt }`，最多 3 个；读取时校验地区/版本、完整输入字段（复用 `validateInputs()`，虚账实记可选）、结果数值与系数（含 `virtualAccountPension` 与 `virtualAccountDivisor`）、粗估区间与规则元信息（`src/utils/schema.js`），并用当前规则重算比对输入与结果，不一致或损坏的数据过滤；旧版本方案缺少虚账实记字段时按 0 与 120 兜底兼容；删除需二次确认；写入失败时静默降级为仅当前页面有效；方案区不参与 PNG 截图；并排对比在存在上海方案时包含虚账实记金额行，其他地区或留空显示 `—`
 - 语言偏好存 `pension-calculator.locale.v1`，只接受 `zh`/`en`，手动切换立即生效并同步 `<html lang>` 与 `document.title`
 - JSON 导入文件大小上限 256 KB（超限报 `errors.importTooLarge`），先归一化为候选输入并校验 `region`/`version` 存在、数值字段严格为有限数字、上海可选 `virtualAccountAmount`（旧导出缺省按空/0 处理，非上海归一化为空）、完整输入通过 `validateInputs()`，全部通过后一次性回填表单并自动重算；任何解析或校验失败统一报 `errors.importFailed` 且不修改现有表单，结束后清空 file input 以支持重复选择同一文件
 - 表单与术语提示均为本地计算；隐私提示明确数据只存本机浏览器，不上传服务器；表单继续使用 `novalidate`，所有输入统一由 `validateInputs()` 校验并展示本地化文案
@@ -154,10 +154,36 @@
 
 以下为 2026-12 升级依赖与 PDF 文本化后的实测（未压缩，Vite 构建输出）：
 
-- 首屏只加载 `dist/index.html` 引用的入口 `assets/index-*.js`（约 185 kB）与 CSS（约 5.9 kB），合计约 191 kB，不含任何导出依赖
+- 首屏只加载 `dist/index.html` 引用的入口 `assets/index-*.js`（约 185.8 kB）与 CSS（约 5.9 kB），合计约 192 kB，不含任何导出依赖
 - `assets/html2canvas-*.js`（约 199 kB）只在点击「导出图片」时通过动态 `import()` 按需加载
-- 点击「导出 PDF」时按需加载 `assets/jspdf.es.min-*.js`（约 400 kB，含依赖 `purify.es-*.js` 约 30 kB、`index.es-*.js` 约 150 kB）、排版模块 `assets/pensionPdf-*.js`（约 3.9 kB）与字体 `assets/NotoSansSC-Subset-*.ttf`（约 141 kB）；PDF 导出不加载 html2canvas
-- PDF 字体子集 `src/assets/fonts/NotoSansSC-Subset.ttf` 来源于 OFL 许可的 Noto Sans SC（Google Fonts 可变字体 400 字重），只保留 `src/locales/{zh,en}.json` 当前字符、ASCII 与常用标点；新增或修改界面文案后若 PDF 出现缺字，需用 fonttools 重新实例化并生成子集，同时保留 `OFL.txt`
+- 点击「导出 PDF」时按需加载 `assets/jspdf.es.min-*.js`（约 400 kB，含依赖 `purify.es-*.js` 约 30 kB、`index.es-*.js` 约 150 kB）、排版模块 `assets/pensionPdf-*.js`（约 4.0 kB）与字体 `assets/NotoSansSC-Subset-*.ttf`（约 141 kB）；PDF 导出不加载 html2canvas
+- PDF 字体子集 `src/assets/fonts/NotoSansSC-Subset.ttf` 来源于 OFL 许可的 Noto Sans SC（Google Fonts 可变字体 400 字重），只保留 `src/locales/{zh,en}.json` 当前字符、ASCII 与常用标点；新增或修改界面文案后若 PDF 出现缺字，需用 fonttools 重新实例化并生成子集，同时保留 `OFL.txt`。重建步骤：
+  1. 安装 `fonttools`（`python -m pip install fonttools`），下载源字体 `https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf`。
+  2. 用以下脚本生成字符表 `chars.txt`（遍历 `src/locales/{zh,en}.json` 全部字符串，并补充 ASCII 与常用标点）：
+     ```python
+     import json
+     from pathlib import Path
+
+     chars = set(chr(i) for i in range(0x20, 0x7F))
+     chars.update("¥￥–—…“”‘’·•×÷±≥≤→\u00a0\u2009\u202f")
+     for name in ("zh", "en"):
+         data = json.loads(Path(f"src/locales/{name}.json").read_text(encoding="utf-8"))
+         def walk(value):
+             if isinstance(value, dict):
+                 for child in value.values():
+                     walk(child)
+             elif isinstance(value, str):
+                 chars.update(value)
+         walk(data)
+     Path("chars.txt").write_text(
+         "".join(sorted(c for c in chars if c not in "\r\n\t")), encoding="utf-8"
+     )
+     ```
+  3. 实例化 400 字重并生成子集：
+     ```bash
+     python -m fontTools.varLib.instancer NotoSansSC[wght].ttf wght=400 --output NotoSansSC-Regular.ttf
+     python -m fontTools.subset NotoSansSC-Regular.ttf --text-file=chars.txt --layout-features="*" --no-hinting --output-file=src/assets/fonts/NotoSansSC-Subset.ttf
+     ```
 - `dist/index.html` 只包含入口 module script 与样式链接，没有对导出 chunk 的 prefetch/preload，导出依赖不会随首屏预热
 - 浏览器目标由 `vite.config.mjs` 的 `build.target: 'es2020'` 固定，不再维护 `browserslist` / caniuse-lite
 - `bun run preview` 以 9081 端口预览构建产物；E2E 预览服务器使用 9082 端口，避免与本机开发服务冲突

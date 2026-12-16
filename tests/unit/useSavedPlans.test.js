@@ -104,6 +104,29 @@ describe('useSavedPlans', () => {
     expect(createPlans().savedPlans.value).toEqual([])
   })
 
+  test('方案对比包含虚账实记金额行，空白金额显示破折号', async () => {
+    const plans = createPlans()
+    plans.savePlan()
+    await nextTick()
+
+    const snapshot = makeSnapshot()
+    snapshot.virtualAccountAmount = 12000
+    snapshot.result.virtualAccountPension = 100
+    snapshot.result.total = 2769.42
+    snapshot.result.factors.virtualAccountDivisor = 120
+    plans.lastCalculation.value = snapshot
+    plans.savePlan()
+    await nextTick()
+
+    expect(plans.savedPlans.value).toHaveLength(2)
+    const row = plans.compareRows.value.find((item) => item.key === 'virtualAccountAmount')
+    expect(row).toEqual({
+      key: 'virtualAccountAmount',
+      label: 'compareVirtualAccountAmount',
+      values: ['—', '12000.00'],
+    })
+  })
+
   test('结果过期时不可保存，缺少结果时不可保存', () => {
     expect(createPlans({ isStale: true }).canSavePlan.value).toBe(false)
     expect(createPlans({ result: null }).canSavePlan.value).toBe(false)

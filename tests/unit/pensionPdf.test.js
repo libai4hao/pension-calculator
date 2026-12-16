@@ -171,7 +171,19 @@ describe('pensionPdf', () => {
     expect(lines[1]).toBe('一二')
 
     expect(wrapPdfText(pdf, '第一行\n第二行', 200)).toEqual(['第一行', '第二行'])
+    expect(wrapPdfText(pdf, '第一行\n第二行', 200)).toEqual(['第一行', '第二行'])
     expect(wrapPdfText(pdf, 'hello world', 25)).toEqual(['hello', 'world'])
     expect(wrapPdfText(pdf, '', 100)).toEqual([''])
+  })
+
+  test('wrapPdfText 对超过行宽的单 token 强制按字符断行', () => {
+    const pdf = createFakePdf({ charWidth: 5 })
+    const longToken = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    const lines = wrapPdfText(pdf, longToken, 25)
+    expect(lines).toEqual(['ABCDE', 'FGHIJ', 'KLMNO', 'PQRST', 'UVWXY', 'Z'])
+    expect(lines.every((line) => pdf.getTextWidth(line) <= 25)).toBe(true)
+
+    const afterWord = wrapPdfText(pdf, `hi ${longToken}`, 25)
+    expect(afterWord).toEqual(['hi', 'ABCDE', 'FGHIJ', 'KLMNO', 'PQRST', 'UVWXY', 'Z'])
   })
 })

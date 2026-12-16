@@ -259,12 +259,23 @@ export function useSavedPlans({ t, regionLabel, formatAmount, result, lastCalcul
         label: t('transitionYears'),
         get: (plan) => plan.input.transitionYears,
       },
-      {
-        key: 'total',
-        label: t('resultTotal'),
-        get: (plan) => formatAmount(plan.result.total),
-      },
     ]
+    const hasShanghaiPlan = savedPlans.value.some((plan) => plan.input.region === 'shanghai')
+    if (hasShanghaiPlan) {
+      rows.push({
+        key: 'virtualAccountAmount',
+        label: t('compareVirtualAccountAmount'),
+        get: (plan) => {
+          const amount = plan.input.virtualAccountAmount
+          return amount === null || amount === undefined ? '—' : formatAmount(amount)
+        },
+      })
+    }
+    rows.push({
+      key: 'total',
+      label: t('resultTotal'),
+      get: (plan) => formatAmount(plan.result.total),
+    })
     return rows.map((row) => ({
       key: row.key,
       label: row.label,

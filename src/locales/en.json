@@ -78,6 +78,7 @@
   "compareTitle": "Plan comparison",
   "compareHint": "Save at least 2 plans to compare them side by side.",
   "compareMetric": "Item",
+  "compareVirtualAccountAmount": "Virtual-account amount",
   "compareDelta": "Difference vs first plan",
   "disclaimer": "Results are for rough estimation only and are not an official benefit statement. Actual benefits are subject to confirmation by the social insurance agency.",
   "unit": {

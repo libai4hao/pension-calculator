@@ -29,8 +29,14 @@ export const wrapPdfText = (pdf, text, maxWidth) => {
   // 英文单词/数字串尽量不拆开，其余（含中文）按字符折行
   const tokens = source.match(/[A-Za-z0-9%.,:;!?/()\-+×÷]+|\s+|[\s\S]/g) || []
   const pushLine = () => {
-    lines.push(line)
+    lines.push(line.trimEnd())
     line = ''
+  }
+  const appendBrokenToken = (token) => {
+    for (const char of token) {
+      if (line && pdf.getTextWidth(line + char) > maxWidth) pushLine()
+      line += char
+    }
   }
   for (const token of tokens) {
     if (token === '\n') {
@@ -38,16 +44,24 @@ export const wrapPdfText = (pdf, text, maxWidth) => {
       continue
     }
     if (!line && /^\s+$/.test(token)) continue
+    if (!line && token.length > 1 && pdf.getTextWidth(token) > maxWidth) {
+      appendBrokenToken(token.trimStart())
+      continue
+    }
     const candidate = line + token
     if (line && pdf.getTextWidth(candidate) > maxWidth) {
       pushLine()
       const trimmed = token.trimStart()
-      if (trimmed) line = trimmed
+      if (trimmed && pdf.getTextWidth(trimmed) > maxWidth) {
+        appendBrokenToken(trimmed)
+      } else {
+        line = trimmed
+      }
     } else {
       line = candidate
     }
   }
-  if (line || lines.length === 0) lines.push(line)
+  if (line || lines.length === 0) lines.push(line.trimEnd())
   return lines
 }
 

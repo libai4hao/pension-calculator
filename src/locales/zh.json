@@ -78,6 +78,7 @@
   "compareTitle": "方案对比",
   "compareHint": "至少保存 2 个方案后可并排对比。",
   "compareMetric": "对比项",
+  "compareVirtualAccountAmount": "虚账实记金额",
   "compareDelta": "较首个方案差额",
   "disclaimer": "结果仅用于粗略估算，不能作为实际待遇依据；真实待遇以社保经办机构核定为准。",
   "unit": {
