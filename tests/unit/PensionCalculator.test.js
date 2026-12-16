@@ -46,6 +46,23 @@ describe('PensionCalculator.vue', () => {
     expect(text).toContain('139')
   })
 
+  test('字段校验错误通过 aria-invalid 与 aria-describedby 关联提示文案', async () => {
+    const wrapper = createWrapper()
+    await wrapper.find('#averageSalary').setValue(0)
+    await wrapper.find('#transitionYears').setValue(999)
+    await wrapper.find('form').trigger('submit')
+
+    const salary = wrapper.find('#averageSalary')
+    expect(salary.attributes('aria-invalid')).toBe('true')
+    expect(salary.attributes('aria-describedby')).toBe('averageSalaryError')
+    expect(wrapper.find('#averageSalaryError').exists()).toBe(true)
+
+    const transition = wrapper.find('#transitionYears')
+    expect(transition.attributes('aria-invalid')).toBe('true')
+    expect(transition.attributes('aria-describedby')).toBe('transitionYearsError')
+    expect(wrapper.find('#transitionYearsError').exists()).toBe(true)
+  })
+
   test('平均工资为 0 时给出校验错误，不出结果', async () => {
     const wrapper = createWrapper()
     await wrapper.find('#averageSalary').setValue(0)
@@ -68,7 +85,7 @@ describe('PensionCalculator.vue', () => {
     const wrapper = createWrapper()
     await wrapper.find('#region').setValue('chongqing')
 
-    expect(wrapper.find('#version').element.value).toBe('2025')
+    expect(wrapper.find('#version').element.value).toBe('2026')
   })
 
   test('重置后回到默认输入并清空结果', async () => {
@@ -242,10 +259,10 @@ describe('PensionCalculator.vue', () => {
       })
       const payload = JSON.parse(text)
       expect(payload.averageSalary).toBe(8000)
-      expect(payload.version).toBe('2025')
+      expect(payload.version).toBe('2026')
       expect(payload.result.total).toBe(3263.31)
       expect(payload.estimateRange).toEqual({ low: 3096.98, high: 3429.64 })
-      expect(payload.ruleMeta).toEqual({ updatedAt: '2025-12', outdated: false })
+      expect(payload.ruleMeta).toEqual({ updatedAt: '2026-12', outdated: false })
       expect(typeof payload.exportedAt).toBe('string')
       expect(payload.disclaimer).toContain('仅用于粗略估算')
 

@@ -33,8 +33,8 @@ const codeOf = (fn) => {
 describe('usePensionCalculator', () => {
   test('规则清单来自 rules.json', () => {
     expect(getRegions()).toEqual(['shanghai', 'chongqing'])
-    expect(getVersions('shanghai')).toEqual(['2025', '2024', '2023'])
-    expect(getVersions('chongqing')).toEqual(['2025', '2024', '2023'])
+    expect(getVersions('shanghai')).toEqual(['2026', '2025', '2024', '2023'])
+    expect(getVersions('chongqing')).toEqual(['2026', '2025', '2024', '2023'])
   })
 
   test('上海 2023：三段式明细与合计一致', () => {
@@ -68,10 +68,10 @@ describe('usePensionCalculator', () => {
     expect(result.total).toBeCloseTo(1855.54, 2)
   })
 
-  test('2024/2025 规则沿用现行地区口径，最新版本为 2025', () => {
+  test('2024–2026 规则沿用现行地区口径，最新版本为 2026', () => {
     const shanghai = calculatePension({
       ...baseInput,
-      selectedVersion: '2025',
+      selectedVersion: '2026',
     })
     expect(shanghai.transitionPension).toBeCloseTo(600, 2)
 
@@ -83,7 +83,7 @@ describe('usePensionCalculator', () => {
       personalAccountBalance: 0,
       transitionYears: 10,
       selectedRegion: 'chongqing',
-      selectedVersion: '2025',
+      selectedVersion: '2026',
     })
     // 基础 (8000 + 12000) / 2 × 30 × 1% = 3000；过渡 (8000 + 12000) / 2 × 10 × 1.4% = 1400
     expect(chongqing.basePension).toBeCloseTo(3000, 2)
@@ -172,11 +172,12 @@ describe('usePensionCalculator', () => {
     expect(cappedBalance.high).toBeGreaterThan(maxBalanceTotal)
   })
 
-  test('规则元信息标记 2023/2024 规则过时，2025 为当前规则，缺失时保守回落', () => {
+  test('规则元信息标记历史年份过时，2026 为当前规则，缺失时保守标记过时', () => {
     expect(getRuleMeta('shanghai', '2023')).toEqual({ updatedAt: '2023-12', outdated: true })
     expect(getRuleMeta('chongqing', '2024')).toEqual({ updatedAt: '2024-12', outdated: true })
-    expect(getRuleMeta('shanghai', '2025')).toEqual({ updatedAt: '2025-12', outdated: false })
-    expect(getRuleMeta('shanghai', '2099')).toEqual({ updatedAt: '2099', outdated: false })
+    expect(getRuleMeta('shanghai', '2025')).toEqual({ updatedAt: '2025-12', outdated: true })
+    expect(getRuleMeta('shanghai', '2026')).toEqual({ updatedAt: '2026-12', outdated: false })
+    expect(getRuleMeta('shanghai', '2099')).toEqual({ updatedAt: '2099', outdated: true })
   })
 
   test('退休年龄必须是 40~70 的整数', () => {

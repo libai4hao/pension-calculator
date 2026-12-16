@@ -35,6 +35,18 @@
         "60": 139,
         "65": 101
       }
+    },
+    "2026": {
+      "basePensionFactor": 0.01,
+      "transitionPensionFactor": 0.012,
+      "transitionCoverage": 1,
+      "transitionBase": "average",
+      "distributionMonths": {
+        "50": 195,
+        "55": 170,
+        "60": 139,
+        "65": 101
+      }
     }
   },
   "chongqing": {
@@ -63,6 +75,18 @@
       }
     },
     "2025": {
+      "basePensionFactor": 0.01,
+      "transitionPensionFactor": 0.014,
+      "transitionCoverage": 1,
+      "transitionBase": "averageAndIndexed",
+      "distributionMonths": {
+        "50": 195,
+        "55": 170,
+        "60": 139,
+        "65": 101
+      }
+    },
+    "2026": {
       "basePensionFactor": 0.01,
       "transitionPensionFactor": 0.014,
       "transitionCoverage": 1,

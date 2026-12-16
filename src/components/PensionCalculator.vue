@@ -62,8 +62,10 @@
             type="number"
             min="0"
             step="any"
+            :aria-invalid="errors.averageSalary ? 'true' : undefined"
+            :aria-describedby="errors.averageSalary ? 'averageSalaryError' : undefined"
           />
-          <span v-if="errors.averageSalary" class="error" role="alert">
+          <span v-if="errors.averageSalary" id="averageSalaryError" class="error" role="alert">
             {{ errorText('averageSalary') }}
           </span>
         </div>
@@ -78,6 +80,8 @@
             min="0"
             step="any"
             :placeholder="t('indexedSalaryPlaceholder')"
+            :aria-invalid="errors.indexedSalary ? 'true' : undefined"
+            :aria-describedby="errors.indexedSalary ? 'indexedSalaryError' : undefined"
           />
           <div class="inline-helper">
             <label for="indexedRatio" class="helper-label">{{ t('indexedHelperLabel') }}</label>
@@ -92,7 +96,7 @@
               </option>
             </select>
           </div>
-          <span v-if="errors.indexedSalary" class="error" role="alert">
+          <span v-if="errors.indexedSalary" id="indexedSalaryError" class="error" role="alert">
             {{ errorText('indexedSalary') }}
           </span>
         </div>
@@ -108,8 +112,15 @@
             type="number"
             min="0"
             step="any"
+            :aria-invalid="errors.contributionYears ? 'true' : undefined"
+            :aria-describedby="errors.contributionYears ? 'contributionYearsError' : undefined"
           />
-          <span v-if="errors.contributionYears" class="error" role="alert">
+          <span
+            v-if="errors.contributionYears"
+            id="contributionYearsError"
+            class="error"
+            role="alert"
+          >
             {{ errorText('contributionYears') }}
           </span>
         </div>
@@ -123,8 +134,17 @@
             type="number"
             min="0"
             step="any"
+            :aria-invalid="errors.personalAccountBalance ? 'true' : undefined"
+            :aria-describedby="
+              errors.personalAccountBalance ? 'personalAccountBalanceError' : undefined
+            "
           />
-          <span v-if="errors.personalAccountBalance" class="error" role="alert">
+          <span
+            v-if="errors.personalAccountBalance"
+            id="personalAccountBalanceError"
+            class="error"
+            role="alert"
+          >
             {{ errorText('personalAccountBalance') }}
           </span>
         </div>
@@ -134,12 +154,17 @@
         <div class="form-group">
           <label for="retirementAge">{{ t('retirementAge') }}</label>
           <p class="field-hint">{{ t('hints.retirementAge') }}</p>
-          <select id="retirementAge" v-model.number="form.retirementAge">
+          <select
+            id="retirementAge"
+            v-model.number="form.retirementAge"
+            :aria-invalid="errors.retirementAge ? 'true' : undefined"
+            :aria-describedby="errors.retirementAge ? 'retirementAgeError' : undefined"
+          >
             <option v-for="age in ageOptions" :key="age" :value="age">
               {{ age }} {{ t('unit.age') }}
             </option>
           </select>
-          <span v-if="errors.retirementAge" class="error" role="alert">
+          <span v-if="errors.retirementAge" id="retirementAgeError" class="error" role="alert">
             {{ errorText('retirementAge') }}
           </span>
         </div>
@@ -153,8 +178,10 @@
             type="number"
             min="0"
             step="any"
+            :aria-invalid="errors.transitionYears ? 'true' : undefined"
+            :aria-describedby="errors.transitionYears ? 'transitionYearsError' : undefined"
           />
-          <span v-if="errors.transitionYears" class="error" role="alert">
+          <span v-if="errors.transitionYears" id="transitionYearsError" class="error" role="alert">
             {{ errorText('transitionYears') }}
           </span>
         </div>

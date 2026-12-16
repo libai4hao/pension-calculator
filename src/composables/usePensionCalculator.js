@@ -114,7 +114,7 @@ export function getRules(region, version) {
 export function getRuleMeta(region, version) {
   const meta = pensionRuleMeta[region] && pensionRuleMeta[region][version]
   if (meta && typeof meta === 'object') return meta
-  return { updatedAt: String(version ?? ''), outdated: false }
+  return { updatedAt: String(version ?? ''), outdated: true }
 }
 
 /** 取计发月数：优先用规则里的配置，其次用国标表 */

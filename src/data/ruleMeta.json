@@ -10,6 +10,10 @@
     },
     "2025": {
       "updatedAt": "2025-12",
+      "outdated": true
+    },
+    "2026": {
+      "updatedAt": "2026-12",
       "outdated": false
     }
   },
@@ -24,6 +28,10 @@
     },
     "2025": {
       "updatedAt": "2025-12",
+      "outdated": true
+    },
+    "2026": {
+      "updatedAt": "2026-12",
       "outdated": false
     }
   }
