@@ -135,4 +135,4 @@ MONGO_URI=mongodb://127.0.0.1:27017/pension_calculator
 
 ## 许可
 
-私有项目，未开放许可。
+本项目暂未添加开源许可证。
