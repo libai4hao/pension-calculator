@@ -23,29 +23,29 @@
 ## 前置要求
 
 - Node.js >= 18（开发时使用 22.x 验证）
-- Yarn 1.22+
+- Bun >= 1.4.5（用于安装依赖和执行脚本；Vue CLI 构建与 Jest 仍由 Node 运行）
 - MongoDB 仅日志服务需要，不启动服务可不装
 
 ## 快速开始
 
 ```
-yarn install
-yarn serve          # 开发模式，http://localhost:9081
-yarn build          # 生产构建，产物在 dist/
+bun install
+bun run serve       # 开发模式，http://localhost:9081
+bun run build       # 生产构建，产物在 dist/
 ```
 
 ## 命令
 
 | 命令 | 说明 |
 | --- | --- |
-| `yarn serve` | 开发服务器，端口 9081 |
-| `yarn build` | 生产构建到 `dist/` |
-| `yarn lint` | ESLint 检查（`vue-cli-service lint`） |
-| `yarn format` | Prettier 格式化 `src`、`tests`、`server` 与根目录 JS |
-| `yarn format:check` | 只校验格式，不写文件，适合 CI |
-| `yarn test:unit` | Jest 单元测试 |
-| `yarn verify` | 依次跑格式校验、Lint、单测、构建 |
-| `yarn server` | 启动访问日志服务，默认 http://localhost:3000 |
+| `bun run serve` | 开发服务器，端口 9081 |
+| `bun run build` | 生产构建到 `dist/` |
+| `bun run lint` | ESLint 检查（`vue-cli-service lint`） |
+| `bun run format` | Prettier 格式化 `src`、`tests`、`server` 与根目录 JS |
+| `bun run format:check` | 只校验格式，不写文件，适合 CI |
+| `bun run test:unit` | Jest 单元测试 |
+| `bun run verify` | 依次跑格式校验、Lint、单测、构建 |
+| `bun run server` | 启动访问日志服务，默认 http://localhost:3000 |
 
 ## 目录
 
@@ -117,7 +117,7 @@ MONGO_URI=mongodb://127.0.0.1:27017/pension_calculator
 
 ## 开发约定
 
-- 格式化以 `.prettierrc` 为准（单引号、不加分号、行宽 100、LF），提交前跑 `yarn verify`
+- 格式化以 `.prettierrc` 为准（单引号、不加分号、行宽 100、LF），提交前跑 `bun run verify`
 - 计算逻辑只改 `src/composables/usePensionCalculator.js`，组件不重复实现公式与校验
 - 计算层只抛带 `code` 的错误，文案统一走 `locales/*.json` 的 `errors.<code>`，不在逻辑里写自然语言
 - 规则与文案要成对更新：`rules.json` 加地区，`locales/*.json` 同步加 `regions` 文案

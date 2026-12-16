@@ -10,12 +10,17 @@
     "format:check": "prettier --check \"{src,tests,server}/**/*.{js,vue,json}\" \"*.js\"",
     "test:unit": "vue-cli-service test:unit",
     "server": "node server/index.js",
-    "verify": "yarn format:check && yarn lint && yarn test:unit && yarn build"
+    "verify": "bun run format:check && bun run lint && bun run test:unit && bun run build"
   },
+  "packageManager": "bun@1.4.5",
   "engines": {
     "node": ">=18",
-    "yarn": ">=1.22"
+    "bun": ">=1.4.5"
   },
+  "trustedDependencies": [
+    "core-js",
+    "yorkie"
+  ],
   "dependencies": {
     "core-js": "^3.8.3",
     "cors": "^2.8.5",
