@@ -184,6 +184,22 @@ describe('PensionCalculator.vue', () => {
     expect(wrapper.find('.breakdown').text()).toContain('60 岁')
   })
 
+  test('英文环境按地区展示对应的过渡性养老金公式', async () => {
+    const wrapper = createWrapper('en')
+    await wrapper.find('#transitionYears').setValue('5')
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.text()).toContain(
+      'Transitional pension = 8000.00 × 5 yrs × 1.2% × 100% = 480.00 CNY (excluding the virtual-account portion)'
+    )
+
+    await wrapper.find('#region').setValue('chongqing')
+    await wrapper.find('#transitionYears').setValue('5')
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.text()).toContain(
+      'Transitional pension = (8000.00 + 8000.00) / 2 × 5 yrs × 1.4% × 100% = 560.00 CNY'
+    )
+  })
+
   test('计算后修改输入或规则年份会标记结果过期、禁用导出，重新计算后恢复', async () => {
     const wrapper = createWrapper()
     await wrapper.find('form').trigger('submit')
@@ -521,7 +537,7 @@ describe('PensionCalculator.vue', () => {
       html2canvas.mockResolvedValueOnce({
         toDataURL: jest.fn(() => 'data:image/png;base64,abc'),
         width: 720,
-        height: 1280,
+        height: 1000,
       })
       jsPDF.mockImplementationOnce(() => pdfInstance)
 
@@ -541,6 +557,57 @@ describe('PensionCalculator.vue', () => {
       expect(wrapper.find('.export-meta').exists()).toBe(true)
     } finally {
       clickSpy.mockRestore()
+    }
+  })
+
+  test('导出 PDF 内容超过一页时按切片分页而不是整体缩小', async () => {
+    const wrapper = createWrapper()
+    await wrapper.find('form').trigger('submit')
+    html2canvas.mockReset()
+    jsPDF.mockReset()
+    const originalCreateElement = document.createElement.bind(document)
+    const createdCanvases = []
+    const createElementSpy = jest.spyOn(document, 'createElement').mockImplementation((tag) => {
+      if (tag !== 'canvas') return originalCreateElement(tag)
+      const fakeCanvas = {
+        width: 0,
+        height: 0,
+        getContext: jest.fn(() => ({ drawImage: jest.fn() })),
+        toDataURL: jest.fn(() => 'data:image/png;base64,slice'),
+      }
+      createdCanvases.push(fakeCanvas)
+      return fakeCanvas
+    })
+    const pdfInstance = {
+      internal: {
+        pageSize: {
+          getWidth: () => 595,
+          getHeight: () => 842,
+        },
+      },
+      addImage: jest.fn(),
+      addPage: jest.fn(),
+      save: jest.fn(),
+    }
+
+    try {
+      html2canvas.mockResolvedValueOnce({
+        toDataURL: jest.fn(() => 'data:image/png;base64,abc'),
+        width: 720,
+        height: 2000,
+      })
+      jsPDF.mockImplementationOnce(() => pdfInstance)
+
+      await findButton(wrapper, '导出 PDF').trigger('click')
+      await flushPromises()
+
+      expect(pdfInstance.addPage).toHaveBeenCalledTimes(1)
+      expect(pdfInstance.addImage).toHaveBeenCalledTimes(2)
+      expect(createdCanvases.map((canvas) => canvas.height)).toEqual([1065, 935])
+      expect(createdCanvases.every((canvas) => canvas.width === 720)).toBe(true)
+      expect(pdfInstance.save).toHaveBeenCalledWith('pension-result.pdf')
+    } finally {
+      createElementSpy.mockRestore()
     }
   })
 })

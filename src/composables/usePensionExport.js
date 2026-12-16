@@ -99,16 +99,53 @@ export function usePensionExport({
       await nextTick()
       const canvas = await capture()
       const { jsPDF } = await import(/* webpackChunkName: "export-pdf" */ 'jspdf')
-      const imageData = canvas.toDataURL('image/png')
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' })
       const pageWidth = pdf.internal.pageSize.getWidth()
       const pageHeight = pdf.internal.pageSize.getHeight()
       const margin = 40
-      const ratio = Math.min(
-        (pageWidth - margin * 2) / canvas.width,
-        (pageHeight - margin * 2) / canvas.height
-      )
-      pdf.addImage(imageData, 'PNG', margin, margin, canvas.width * ratio, canvas.height * ratio)
+      const contentWidth = pageWidth - margin * 2
+      const contentHeight = pageHeight - margin * 2
+      const scale = contentWidth / canvas.width
+
+      if (canvas.height <= Math.floor(contentHeight / scale)) {
+        const ratio = Math.min(scale, contentHeight / canvas.height)
+        pdf.addImage(
+          canvas.toDataURL('image/png'),
+          'PNG',
+          margin,
+          margin,
+          canvas.width * ratio,
+          canvas.height * ratio
+        )
+      } else {
+        // 内容超过一页时按 A4 可用高度切片分页，避免整张图被压到字号过小
+        const sliceHeight = Math.floor(contentHeight / scale)
+        if (!Number.isFinite(sliceHeight) || sliceHeight < 1) {
+          throw new Error('invalid canvas size')
+        }
+        let offset = 0
+        let pageIndex = 0
+        while (offset < canvas.height) {
+          if (pageIndex > 0) pdf.addPage()
+          const height = Math.min(sliceHeight, canvas.height - offset)
+          const slice = document.createElement('canvas')
+          slice.width = canvas.width
+          slice.height = height
+          const context = slice.getContext('2d')
+          if (!context) throw new Error('canvas context unavailable')
+          context.drawImage(canvas, 0, offset, canvas.width, height, 0, 0, canvas.width, height)
+          pdf.addImage(
+            slice.toDataURL('image/png'),
+            'PNG',
+            margin,
+            margin,
+            contentWidth,
+            height * scale
+          )
+          offset += height
+          pageIndex += 1
+        }
+      }
       pdf.save('pension-result.pdf')
     } catch (error) {
       exportedAt.value = ''
