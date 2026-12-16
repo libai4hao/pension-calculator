@@ -92,10 +92,12 @@
     "retirementAge": "Please choose an integer retirement age between 40 and 70.",
     "regionNotFound": "No calculation rules are configured for this region.",
     "versionNotFound": "No calculation rules are configured for this rule year.",
+    "invalidRule": "The rule configuration is incomplete or malformed. Please check rules.json.",
     "distributionMonths": "No distribution months are defined for this retirement age.",
     "calculationOverflow": "The calculation result is out of range. Please check your input or rule configuration.",
     "exportFailed": "Export failed, please try again.",
     "importFailed": "Import failed: please choose a JSON file exported by this tool.",
+    "importTooLarge": "Import failed: the JSON file must be 256 KB or smaller.",
     "unknown": "Calculation failed, please check your input and try again."
   }
 }

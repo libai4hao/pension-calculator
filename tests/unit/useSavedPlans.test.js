@@ -15,9 +15,9 @@ const makeSnapshot = () => ({
   retirementAge: 60,
   transitionYears: 0,
   result: {
-    total: 3000,
-    basePension: 1500,
-    personalPension: 1500,
+    total: 2669.42,
+    basePension: 1950,
+    personalPension: 719.42,
     transitionPension: 0,
     months: 139,
     indexedSalary: 5000,
@@ -28,12 +28,12 @@ const makeSnapshot = () => ({
       transitionBase: 'average',
     },
   },
-  estimateRange: { low: 2800, high: 3200 },
+  estimateRange: { low: 2500, high: 2850 },
   ruleMeta: { updatedAt: '2026-12', outdated: false },
 })
 
 const createPlans = (overrides = {}) => {
-  const result = ref('result' in overrides ? overrides.result : { total: 3000 })
+  const result = ref('result' in overrides ? overrides.result : { total: 2669.42 })
   const lastCalculation = ref(
     'lastCalculation' in overrides ? overrides.lastCalculation : makeSnapshot()
   )
@@ -64,12 +64,24 @@ describe('useSavedPlans', () => {
     await nextTick()
 
     expect(plans.savedPlans.value).toHaveLength(1)
-    expect(plans.savedPlans.value[0].result.total).toBe(3000)
+    expect(plans.savedPlans.value[0].result.total).toBe(2669.42)
     expect(JSON.parse(window.localStorage.getItem(SAVED_PLANS_STORAGE_KEY))).toHaveLength(1)
 
     const reloaded = createPlans()
     expect(reloaded.savedPlans.value).toHaveLength(1)
     expect(reloaded.savedPlans.value[0].input.region).toBe('shanghai')
+  })
+
+  test('过滤结果与输入不一致的本地存储方案', async () => {
+    const plans = createPlans()
+    plans.savePlan()
+    await nextTick()
+    const stored = JSON.parse(window.localStorage.getItem(SAVED_PLANS_STORAGE_KEY))
+    stored[0].result.total += 1
+    stored[0].result.factors.basePensionFactor = 0.02
+    window.localStorage.setItem(SAVED_PLANS_STORAGE_KEY, JSON.stringify(stored))
+
+    expect(createPlans().savedPlans.value).toEqual([])
   })
 
   test('结果过期时不可保存，缺少结果时不可保存', () => {

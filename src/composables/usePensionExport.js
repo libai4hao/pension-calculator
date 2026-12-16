@@ -57,7 +57,7 @@ export function usePensionExport({
       const url = URL.createObjectURL(blob)
       download(url, 'pension-result.json')
       setTimeout(() => URL.revokeObjectURL(url), 0)
-    } catch (error) {
+    } catch {
       exportedAt.value = ''
       exportError.value = messageOf('exportFailed')
     }
@@ -82,7 +82,7 @@ export function usePensionExport({
       await nextTick()
       const canvas = await capture()
       download(canvas.toDataURL('image/png'), 'pension-result.png')
-    } catch (error) {
+    } catch {
       exportedAt.value = ''
       exportError.value = messageOf('exportFailed')
     } finally {
@@ -147,7 +147,7 @@ export function usePensionExport({
         }
       }
       pdf.save('pension-result.pdf')
-    } catch (error) {
+    } catch {
       exportedAt.value = ''
       exportError.value = messageOf('exportFailed')
     } finally {

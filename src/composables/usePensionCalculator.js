@@ -1,5 +1,6 @@
 import pensionRules from '@/data/rules.json'
 import pensionRuleMeta from '@/data/ruleMeta.json'
+import { isValidRule, isValidRuleMeta, TRANSITION_BASES } from '@/utils/schema'
 
 /**
  * 国家统一的个人账户养老金计发月数表（40~70 岁）。
@@ -106,6 +107,7 @@ export function getRules(region, version) {
 
   const rules = regionRules[version]
   if (!rules) fail('versionNotFound')
+  if (!isValidRule(rules)) fail('invalidRule')
 
   return rules
 }
@@ -113,7 +115,7 @@ export function getRules(region, version) {
 /** 取规则元信息（更新时间、是否可能过时）；缺失时回落到仅含版本号的保守元信息 */
 export function getRuleMeta(region, version) {
   const meta = pensionRuleMeta[region] && pensionRuleMeta[region][version]
-  if (meta && typeof meta === 'object') return meta
+  if (isValidRuleMeta(meta)) return meta
   return { updatedAt: String(version ?? ''), outdated: true }
 }
 
@@ -251,7 +253,7 @@ export function calculatePension(input = {}) {
   const basePensionFactor = toNumber(rules.basePensionFactor, 0.01)
   const transitionPensionFactor = toNumber(rules.transitionPensionFactor, 0.01)
   const transitionCoverage = toNumber(rules.transitionCoverage, 1)
-  const transitionBase = ['indexed', 'average', 'averageAndIndexed'].includes(rules.transitionBase)
+  const transitionBase = TRANSITION_BASES.includes(rules.transitionBase)
     ? rules.transitionBase
     : 'indexed'
   const transitionBaseAmount =

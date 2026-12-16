@@ -92,10 +92,12 @@
     "retirementAge": "请选择 40~70 岁之间的整数退休年龄。",
     "regionNotFound": "该地区还没有配置计算规则。",
     "versionNotFound": "该地区还没有配置这个规则年份。",
+    "invalidRule": "规则配置不完整或格式错误，请检查 rules.json。",
     "distributionMonths": "该退休年龄没有对应的计发月数。",
     "calculationOverflow": "计算结果超出可表示范围，请检查输入或规则配置。",
     "exportFailed": "导出失败，请重试。",
     "importFailed": "导入失败：请选择本工具导出的 JSON 文件。",
+    "importTooLarge": "导入失败：JSON 文件不能超过 256 KB。",
     "unknown": "计算出错，请检查输入后重试。"
   }
 }

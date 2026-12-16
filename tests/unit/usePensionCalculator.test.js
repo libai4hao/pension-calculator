@@ -9,6 +9,9 @@ import {
   getVersions,
   validateInputs,
 } from '@/composables/usePensionCalculator'
+import rules from '@/data/rules.json'
+import ruleMeta from '@/data/ruleMeta.json'
+import { isValidRule, isValidRuleMeta } from '@/utils/schema'
 
 const baseInput = {
   averageSalary: 5000,
@@ -302,6 +305,28 @@ describe('usePensionCalculator', () => {
     })
   })
 
+  describe('运行时 schema', () => {
+    test('现有规则与元信息全部通过校验', () => {
+      for (const region of Object.keys(rules)) {
+        for (const version of Object.keys(rules[region])) {
+          expect(isValidRule(rules[region][version])).toBe(true)
+          expect(isValidRuleMeta(ruleMeta[region][version])).toBe(true)
+        }
+      }
+    })
+
+    test('非法规则与元信息被拒绝', () => {
+      expect(isValidRule(null)).toBe(false)
+      expect(isValidRule({ basePensionFactor: -0.01 })).toBe(false)
+      expect(isValidRule({ transitionCoverage: 1.5 })).toBe(false)
+      expect(isValidRule({ transitionBase: 'unknown' })).toBe(false)
+      expect(isValidRule({ distributionMonths: { 60: 0 } })).toBe(false)
+      expect(isValidRule({ distributionMonths: { 60.5: 139 } })).toBe(false)
+      expect(isValidRuleMeta({ updatedAt: '', outdated: false })).toBe(false)
+      expect(isValidRuleMeta({ updatedAt: '2026-12', outdated: 'no' })).toBe(false)
+    })
+  })
+
   describe('错误码', () => {
     test('计算前先走校验', () => {
       expect(codeOf(() => calculatePension({ ...baseInput, averageSalary: 0 }))).toBe(
@@ -351,6 +376,17 @@ describe('usePensionCalculator', () => {
       )
       expect(codeOf(() => getRules('beijing', '2023'))).toBe('regionNotFound')
       expect(codeOf(() => getRules('shanghai', '2022'))).toBe('versionNotFound')
+    })
+
+    test('规则配置不完整时兜底返回 invalidRule', () => {
+      jest.resetModules()
+      jest.doMock('@/data/rules.json', () => ({
+        shanghai: { 2023: { basePensionFactor: -1 } },
+      }))
+      const { calculatePension: calc } = require('@/composables/usePensionCalculator')
+      expect(codeOf(() => calc({ ...baseInput }))).toBe('invalidRule')
+      jest.dontMock('@/data/rules.json')
+      jest.resetModules()
     })
 
     test('错误 message 与 code 一致，便于日志定位', () => {

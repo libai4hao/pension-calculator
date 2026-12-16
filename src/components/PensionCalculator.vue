@@ -204,110 +204,117 @@
       <p v-if="ruleError" class="error" role="alert">{{ ruleError }}</p>
     </form>
 
-    <section v-if="result" class="result" aria-live="polite">
-      <h2>{{ t('resultTitle') }}</h2>
+    <div aria-live="polite">
+      <section v-if="result" class="result">
+        <h2>{{ t('resultTitle') }}</h2>
 
-      <div v-if="isStale" class="stale-banner" role="alert">
-        <span>{{ t('staleNotice') }}</span>
-        <button type="button" class="small" data-html2canvas-ignore="true" @click="handleCalculate">
-          {{ t('recalculate') }}
-        </button>
-      </div>
+        <div v-if="isStale" class="stale-banner" role="alert">
+          <span>{{ t('staleNotice') }}</span>
+          <button
+            type="button"
+            class="small"
+            data-html2canvas-ignore="true"
+            @click="handleCalculate"
+          >
+            {{ t('recalculate') }}
+          </button>
+        </div>
 
-      <p v-if="exportedAt" class="export-meta">
-        {{ t('exportGeneratedAt', { time: exportedAt }) }}
-      </p>
-
-      <p class="total">
-        <span>{{ t('resultTotal') }}</span>
-        <strong>{{ formatAmount(result.total) }} {{ t('yuan') }}</strong>
-      </p>
-
-      <p v-if="lastCalculation && lastCalculation.estimateRange" class="range-box">
-        {{
-          t('rangeLabel', {
-            low: formatAmount(lastCalculation.estimateRange.low),
-            high: formatAmount(lastCalculation.estimateRange.high),
-          })
-        }}
-        <span class="range-help">{{ t('rangeHelp') }}</span>
-      </p>
-
-      <ul class="breakdown">
-        <li>
-          <span>{{ t('basePension') }}</span>
-          <span>{{ formatAmount(result.basePension) }} {{ t('yuan') }}</span>
-        </li>
-        <li>
-          <span>{{ t('personalPension') }}</span>
-          <span>{{ formatAmount(result.personalPension) }} {{ t('yuan') }}</span>
-        </li>
-        <li>
-          <span>{{ t('transitionPension') }}</span>
-          <span>{{ formatAmount(result.transitionPension) }} {{ t('yuan') }}</span>
-        </li>
-        <li>
-          <span>{{ t('monthsUsed') }}</span>
-          <span>{{ result.months }} {{ t('unit.month') }}</span>
-        </li>
-        <li>
-          <span>{{ t('retirementAge') }}</span>
-          <span>
-            {{ lastCalculation ? lastCalculation.retirementAge : form.retirementAge }}
-            {{ t('unit.age') }}
-          </span>
-        </li>
-        <li>
-          <span>{{ t('indexedSalaryUsed') }}</span>
-          <span>{{ formatAmount(result.indexedSalary) }} {{ t('yuan') }}</span>
-        </li>
-      </ul>
-
-      <div class="explain">
-        <h3>{{ t('formulaTitle') }}</h3>
-        <ul class="formula-list">
-          <li v-for="step in calculationSteps" :key="step.key">{{ step.text }}</li>
-        </ul>
-      </div>
-
-      <div v-if="lastCalculation" class="meta-box">
-        <h3>{{ t('ruleInfoTitle') }}</h3>
-        <ul class="meta-list">
-          <li>
-            {{
-              t('ruleVersionUsed', {
-                region: regionLabel(lastCalculation.region),
-                version: lastCalculation.version,
-              })
-            }}
-          </li>
-          <li>
-            {{ t('ruleUpdatedAt', { date: lastCalculation.ruleMeta.updatedAt }) }}
-          </li>
-          <li>{{ t('ruleSource') }}</li>
-          <li>{{ t('assumption1') }}</li>
-          <li>{{ t('assumption2') }}</li>
-          <li>{{ t('assumption3') }}</li>
-        </ul>
-        <p v-if="lastCalculation.ruleMeta.outdated" class="rule-warning">
-          {{ t('ruleOutdatedNote') }}
+        <p v-if="exportedAt" class="export-meta">
+          {{ t('exportGeneratedAt', { time: exportedAt }) }}
         </p>
-      </div>
 
-      <div class="actions" data-html2canvas-ignore="true">
-        <button type="button" :disabled="!!exporting || isStale" @click="exportJson">
-          {{ t('exportJson') }}
-        </button>
-        <button type="button" :disabled="!!exporting || isStale" @click="exportPng">
-          {{ exporting === 'png' ? t('exporting') : t('exportPng') }}
-        </button>
-        <button type="button" :disabled="!!exporting || isStale" @click="exportPdf">
-          {{ exporting === 'pdf' ? t('exporting') : t('exportPdf') }}
-        </button>
-      </div>
+        <p class="total">
+          <span>{{ t('resultTotal') }}</span>
+          <strong>{{ formatAmount(result.total) }} {{ t('yuan') }}</strong>
+        </p>
 
-      <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
-    </section>
+        <p v-if="lastCalculation && lastCalculation.estimateRange" class="range-box">
+          {{
+            t('rangeLabel', {
+              low: formatAmount(lastCalculation.estimateRange.low),
+              high: formatAmount(lastCalculation.estimateRange.high),
+            })
+          }}
+          <span class="range-help">{{ t('rangeHelp') }}</span>
+        </p>
+
+        <ul class="breakdown">
+          <li>
+            <span>{{ t('basePension') }}</span>
+            <span>{{ formatAmount(result.basePension) }} {{ t('yuan') }}</span>
+          </li>
+          <li>
+            <span>{{ t('personalPension') }}</span>
+            <span>{{ formatAmount(result.personalPension) }} {{ t('yuan') }}</span>
+          </li>
+          <li>
+            <span>{{ t('transitionPension') }}</span>
+            <span>{{ formatAmount(result.transitionPension) }} {{ t('yuan') }}</span>
+          </li>
+          <li>
+            <span>{{ t('monthsUsed') }}</span>
+            <span>{{ result.months }} {{ t('unit.month') }}</span>
+          </li>
+          <li>
+            <span>{{ t('retirementAge') }}</span>
+            <span>
+              {{ lastCalculation ? lastCalculation.retirementAge : form.retirementAge }}
+              {{ t('unit.age') }}
+            </span>
+          </li>
+          <li>
+            <span>{{ t('indexedSalaryUsed') }}</span>
+            <span>{{ formatAmount(result.indexedSalary) }} {{ t('yuan') }}</span>
+          </li>
+        </ul>
+
+        <div class="explain">
+          <h3>{{ t('formulaTitle') }}</h3>
+          <ul class="formula-list">
+            <li v-for="step in calculationSteps" :key="step.key">{{ step.text }}</li>
+          </ul>
+        </div>
+
+        <div v-if="lastCalculation" class="meta-box">
+          <h3>{{ t('ruleInfoTitle') }}</h3>
+          <ul class="meta-list">
+            <li>
+              {{
+                t('ruleVersionUsed', {
+                  region: regionLabel(lastCalculation.region),
+                  version: lastCalculation.version,
+                })
+              }}
+            </li>
+            <li>
+              {{ t('ruleUpdatedAt', { date: lastCalculation.ruleMeta.updatedAt }) }}
+            </li>
+            <li>{{ t('ruleSource') }}</li>
+            <li>{{ t('assumption1') }}</li>
+            <li>{{ t('assumption2') }}</li>
+            <li>{{ t('assumption3') }}</li>
+          </ul>
+          <p v-if="lastCalculation.ruleMeta.outdated" class="rule-warning">
+            {{ t('ruleOutdatedNote') }}
+          </p>
+        </div>
+
+        <div class="actions" data-html2canvas-ignore="true">
+          <button type="button" :disabled="!!exporting || isStale" @click="exportJson">
+            {{ t('exportJson') }}
+          </button>
+          <button type="button" :disabled="!!exporting || isStale" @click="exportPng">
+            {{ exporting === 'png' ? t('exporting') : t('exportPng') }}
+          </button>
+          <button type="button" :disabled="!!exporting || isStale" @click="exportPdf">
+            {{ exporting === 'pdf' ? t('exporting') : t('exportPdf') }}
+          </button>
+        </div>
+
+        <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
+      </section>
+    </div>
 
     <section class="saved-section" data-html2canvas-ignore="true">
       <h2>{{ t('savedTitle') }}</h2>
@@ -399,6 +406,7 @@ import { useSavedPlans } from '@/composables/useSavedPlans'
 import { readStorage, writeStorage } from '@/utils/storage'
 
 const LOCALE_STORAGE_KEY = 'pension-calculator.locale.v1'
+const MAX_IMPORT_FILE_BYTES = 256 * 1024
 const SNAPSHOT_KEYS = [
   'region',
   'version',
@@ -595,7 +603,7 @@ export default {
         let estimateRange = null
         try {
           estimateRange = estimatePensionRange(input)
-        } catch (error) {
+        } catch {
           estimateRange = null
         }
         result.value = calculated
@@ -808,11 +816,16 @@ export default {
       const file = input && input.files && input.files[0]
       if (!file) return
       importError.value = ''
+      if (file.size > MAX_IMPORT_FILE_BYTES) {
+        importError.value = messageOf('importTooLarge')
+        if (input) input.value = ''
+        return
+      }
       try {
         const text = await readFileText(file)
         const payload = JSON.parse(text)
         applyImportedPayload(payload)
-      } catch (error) {
+      } catch {
         importError.value = messageOf('importFailed')
       } finally {
         if (input) input.value = ''

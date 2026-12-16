@@ -1,11 +1,55 @@
 import { computed, ref, watch } from 'vue'
-import { getRegions, getVersions, validateInputs } from '@/composables/usePensionCalculator'
+import {
+  calculatePension,
+  getRegions,
+  getVersions,
+  validateInputs,
+} from '@/composables/usePensionCalculator'
+import { isFiniteNumber, isValidRuleMeta, TRANSITION_BASES } from '@/utils/schema'
 import { readStorage, writeStorage } from '@/utils/storage'
 
 export const SAVED_PLANS_STORAGE_KEY = 'pension-calculator.saved-plans.v1'
 export const SAVED_PLAN_LIMIT = 3
 
-const isFiniteNumber = (value) => typeof value === 'number' && Number.isFinite(value)
+const RESULT_NUMBER_KEYS = [
+  'total',
+  'basePension',
+  'personalPension',
+  'transitionPension',
+  'months',
+  'indexedSalary',
+]
+const FACTOR_NUMBER_KEYS = ['basePensionFactor', 'transitionPensionFactor', 'transitionCoverage']
+const RESULT_TOLERANCE = 0.005
+const FACTOR_TOLERANCE = 1e-9
+
+/** 用当前规则重算，确认本地存储的结果与输入一致，避免展示被篡改或过期的数值 */
+const matchesStoredResult = (plan) => {
+  let recalculated
+  try {
+    recalculated = calculatePension({
+      ...plan.input,
+      selectedRegion: plan.input.region,
+      selectedVersion: String(plan.input.version),
+    })
+  } catch {
+    return false
+  }
+  const { result } = plan
+  if (
+    RESULT_NUMBER_KEYS.some((key) => Math.abs(result[key] - recalculated[key]) >= RESULT_TOLERANCE)
+  ) {
+    return false
+  }
+  if (
+    FACTOR_NUMBER_KEYS.some(
+      (key) => Math.abs(result.factors[key] - recalculated.factors[key]) >= FACTOR_TOLERANCE
+    )
+  ) {
+    return false
+  }
+  return result.factors.transitionBase === recalculated.factors.transitionBase
+}
 
 const isValidStoredPlan = (plan) => {
   if (!plan || typeof plan !== 'object') return false
@@ -32,24 +76,11 @@ const isValidStoredPlan = (plan) => {
 
   const result = plan.result
   if (!result || typeof result !== 'object') return false
-  const numericResultKeys = [
-    'total',
-    'basePension',
-    'personalPension',
-    'transitionPension',
-    'months',
-    'indexedSalary',
-  ]
-  if (numericResultKeys.some((key) => !isFiniteNumber(result[key]))) return false
+  if (RESULT_NUMBER_KEYS.some((key) => !isFiniteNumber(result[key]))) return false
   const factors = result.factors
   if (!factors || typeof factors !== 'object') return false
-  if (
-    !['basePensionFactor', 'transitionPensionFactor', 'transitionCoverage'].every((key) =>
-      isFiniteNumber(factors[key])
-    )
-  ) {
-    return false
-  }
+  if (FACTOR_NUMBER_KEYS.some((key) => !isFiniteNumber(factors[key]))) return false
+  if (!TRANSITION_BASES.includes(factors.transitionBase)) return false
 
   const range = plan.estimateRange
   if (
@@ -57,22 +88,15 @@ const isValidStoredPlan = (plan) => {
     (!range ||
       typeof range !== 'object' ||
       !isFiniteNumber(range.low) ||
-      !isFiniteNumber(range.high))
+      !isFiniteNumber(range.high) ||
+      range.low > range.high)
   ) {
     return false
   }
 
-  const meta = plan.ruleMeta
-  if (
-    !meta ||
-    typeof meta !== 'object' ||
-    typeof meta.updatedAt !== 'string' ||
-    typeof meta.outdated !== 'boolean'
-  ) {
-    return false
-  }
+  if (!isValidRuleMeta(plan.ruleMeta)) return false
 
-  return true
+  return matchesStoredResult(plan)
 }
 
 const loadSavedPlans = () => {
@@ -82,7 +106,7 @@ const loadSavedPlans = () => {
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
     return parsed.filter(isValidStoredPlan).slice(0, SAVED_PLAN_LIMIT)
-  } catch (error) {
+  } catch {
     return []
   }
 }

@@ -27,7 +27,10 @@
 
 | 项目 | 现用方案 | 草稿中的备选 | 取舍原因 |
 | --- | --- | --- | --- |
-| 构建 | Vue CLI 5 + webpack | Vite | 项目始于 Vue CLI 脚手架，迁移无收益 |
+| 构建 | Vue CLI 5 + webpack，Node.js >= 22 | Vite | 项目始于 Vue CLI 脚手架，迁移无收益；Node 基线升到 22 LTS |
+| 包管理与脚本 | Bun 1.4.5 + `bunfig.toml`（npmmirror 镜像） | Yarn 1.22 / npm | 安装与脚本更快；Vue CLI 构建与 Jest 仍由 Node 运行，不强制使用 Bun 运行时 |
+| Lint | ESLint 9 Flat Config（`eslint.config.mjs`）+ eslint-plugin-vue 10 + Prettier 3 | `vue-cli-service lint`（ESLint 7） | 去掉 Vue CLI 插件耦合，规则集中在一个 Flat Config |
+| 质量门禁 | GitHub Actions（`.github/workflows/ci.yml`） | 无 CI | push 到 `master` 与 PR 时运行 `bun install --frozen-lockfile` 和 `bun run verify` |
 | 组件组织 | 单页面 + App 壳与一个业务组件 | router + views + store 分层 | 只有一个计算页，分层只增加跳转成本 |
 | 计算逻辑 | `src/composables/usePensionCalculator.js` | 组件内 methods | 逻辑与视图分离，便于单测 |
 | 规则配置 | `src/data/rules.json`（地区 → 年份 → 系数） | `config/config.json` 多国家树 | 只服务国内省市，两层结构够用 |
@@ -52,6 +55,7 @@
 - 系数全部取自 `rules.json`，缺省值为 `basePensionFactor = 0.01`、`transitionPensionFactor = 0.01`、`transitionCoverage = 1`、`transitionBase = "indexed"`
 - `calculatePension()` 返回 `{ total, basePension, personalPension, transitionPension, months, indexedSalary, factors: { basePensionFactor, transitionPensionFactor, transitionCoverage, transitionBase } }`，`factors` 供界面按地区口径选择公式解释并代入值
 - `estimatePensionRange(input)` 复用 `calculatePension()` 给出粗估参考区间：缴费年限分别减 1 / 加 1 年（夹在 0~80 且过渡年限同步不超过缴费年限）、个人账户余额分别乘 0.9 / 1.1（夹在 ±10% 后四舍五入并限制 ≤ 1 万亿）重算得到 `{ low, high }`；仅表达粗略敏感性，不是官方区间或置信区间
+- 规则与元信息加载时分别经 `isValidRule()` / `isValidRuleMeta()` 校验（`src/utils/schema.js`），非法规则抛 `invalidRule`，元信息不合法时回落为 `{ updatedAt: String(version ?? ''), outdated: true }`
 - `getRuleMeta(region, version)` 读取 `src/data/ruleMeta.json`，返回 `{ updatedAt, outdated }`；缺失时回落为 `{ updatedAt: String(version ?? ''), outdated: true }`，界面据此展示规则更新时间、来源与过时提示
 - 计发月数优先读 `rules.distributionMonths[年龄]`，缺省回落到国标 40~70 岁计发月数表；年龄不在表中直接报错，不返回 NaN
 
@@ -70,7 +74,7 @@
 
 `validateInputs()` 返回 `{ 字段名: 错误码 }`，错误码与字段同名；计算层遇到规则缺失等异常时抛 `Error` 并挂 `code`。文案统一在 `src/locales/*.json` 的 `errors.<code>` 下维护，逻辑层不出现自然语言，英文界面不会冒出中文报错。
 
-可用的错误码：`averageSalary`、`indexedSalary`、`contributionYears`、`personalAccountBalance`、`transitionYears`、`retirementAge`、`regionNotFound`、`versionNotFound`、`distributionMonths`、`calculationOverflow`、`exportFailed`、`importFailed`、`unknown`。
+可用的错误码：`averageSalary`、`indexedSalary`、`contributionYears`、`personalAccountBalance`、`transitionYears`、`retirementAge`、`regionNotFound`、`versionNotFound`、`invalidRule`、`distributionMonths`、`calculationOverflow`、`exportFailed`、`importFailed`、`importTooLarge`、`unknown`。
 
 ## 4. 规则配置
 
@@ -133,20 +137,21 @@
 - 任一表单字段或规则年份变化不再清空旧结果，而是与 `lastCalculation` 的快照比对：不一致时标记 `isStale`，结果显示「已过期」提示与「重新计算」按钮并禁用导出；改回原值可恢复，重新计算后生成新快照
 - 已过期状态下重新计算会覆盖旧快照；切换地区或重置表单则清空结果与快照
 - 导出前写入 `exportedAt`（按当前语言格式化），导出失败时清空 `exportedAt` 并提示错误：JSON 载荷包含输入快照、`result`、`estimateRange`、`ruleMeta`、`exportedAt`、`disclaimer`；PNG/PDF 等待 DOM 更新后截图，生成的图片中带生成时间行；导出按钮与方案区带 `data-html2canvas-ignore`
-- 方案保存在 `localStorage` 的 `pension-calculator.saved-plans.v1`，结构为 `{ id, name, input, result, estimateRange, ruleMeta, savedAt }`，最多 3 个；读取时校验地区/版本、完整输入字段（复用 `validateInputs()`）与结果数值字段，损坏数据过滤；删除需二次确认；写入失败时静默降级为仅当前页面有效；方案区不参与 PNG/PDF 截图
+- 方案保存在 `localStorage` 的 `pension-calculator.saved-plans.v1`，结构为 `{ id, name, input, result, estimateRange, ruleMeta, savedAt }`，最多 3 个；读取时校验地区/版本、完整输入字段（复用 `validateInputs()`）、结果数值与系数、粗估区间与规则元信息（`src/utils/schema.js`），并用当前规则重算比对输入与结果，不一致或损坏的数据过滤；删除需二次确认；写入失败时静默降级为仅当前页面有效；方案区不参与 PNG/PDF 截图
 - 语言偏好存 `pension-calculator.locale.v1`，只接受 `zh`/`en`，手动切换立即生效并同步 `<html lang>` 与 `document.title`
-- JSON 导入先归一化为候选输入并校验 `region`/`version` 存在、数值字段严格为有限数字、完整输入通过 `validateInputs()`，全部通过后一次性回填表单并自动重算；任何解析或校验失败统一报 `errors.importFailed` 且不修改现有表单，结束后清空 file input 以支持重复选择同一文件
+- JSON 导入文件大小上限 256 KB（超限报 `errors.importTooLarge`），先归一化为候选输入并校验 `region`/`version` 存在、数值字段严格为有限数字、完整输入通过 `validateInputs()`，全部通过后一次性回填表单并自动重算；任何解析或校验失败统一报 `errors.importFailed` 且不修改现有表单，结束后清空 file input 以支持重复选择同一文件
 - 表单与术语提示均为本地计算；隐私提示明确数据只存本机浏览器，不上传服务器；表单继续使用 `novalidate`，所有输入统一由 `validateInputs()` 校验并展示本地化文案
 
 ## 7. 构建产物
 
 以下为 2026-12 实测（webpack 输出，未压缩）：
 
-- 首屏只加载 `chunk-vendors`（约 150 KiB）、`index`（约 50 KiB）与 CSS（约 5.8 KiB），合计约 206 KiB，不含任何导出依赖
+- 首屏只加载 `chunk-vendors`（约 150 KiB）、`index`（约 52 KiB）与 CSS（约 5.8 KiB），合计约 207 KiB，不含任何导出依赖
 - `export-image` chunk（约 199 KiB）就是 html2canvas 本体，点击「导出图片/PDF」时才加载
 - `export-pdf` chunk（约 352 KiB，jspdf 本体与 fflate）连同其依赖 chunk `427`（raf、rgbcolor、core-js 补丁，约 144 KiB）与 `179`（DOMPurify，约 22 KiB）只在点击「导出 PDF」时加载；jspdf 内部还会再懒加载一次 html2canvas（复用 `export-image` chunk）
 - 点击「导出图片」实际下载约 199 KiB；点击「导出 PDF」专有部分约 518 KiB（`export-pdf` + `427` + `179`），首次导出连同共享 html2canvas 实际下载约 717 KiB，若此前已导出过图片则新增约 518 KiB
 - `dist/index.html` 里没有 prefetch/preload 链接，导出依赖不会随首屏预热
 - `vue.config.js` 把 `performance.maxAssetSize` 放宽到 400 KB：导出用第三方库是按需加载的能力，不属于首屏负担；入口包一旦变大，`maxEntrypointSize` 仍会告警
-- 浏览器目标由 `package.json` 的 `browserslist` 决定，调整后跑 `npx update-browserslist-db@latest` 同步 caniuse-lite，否则每次构建都会提示数据过期
+- 浏览器目标由 `package.json` 的 `browserslist` 决定，调整后跑 `bunx update-browserslist-db@latest` 同步 caniuse-lite，否则每次构建都会提示数据过期
+- 结果区使用常驻的 `aria-live="polite"` 容器包裹条件渲染的结果卡片，保证结果从无到有时屏幕阅读器能捕获播报
 

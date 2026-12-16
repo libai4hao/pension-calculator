@@ -1,6 +1,6 @@
 # pension-calculator
 
-按地区和规则年份估算每月养老金并对比方案的本地单页应用。Vue 3 + Vue CLI 5，计算规则外置为 JSON，构建产物可离线部署，表单与方案数据只保存在本机浏览器，不上传服务器。
+按地区和规则年份估算每月养老金并对比方案的本地单页应用。Vue 3 + Vue CLI 5（Bun 1.4.5 管理依赖与脚本），计算规则外置为 JSON，构建产物可离线部署，表单与方案数据只保存在本机浏览器，不上传服务器。
 
 > 结果与参考区间仅用于粗略估算，不能作为实际待遇依据。真实待遇以社保经办机构核定为准。
 
@@ -13,16 +13,16 @@
 - 计发月数优先读规则配置，缺失的年龄回落到国标 40~70 岁表
 - 输入有上限保护：平均工资 (0, 10 亿]、指数化工资留空或 (0, 10 亿]、缴费年限/过渡年限 0~80、个人账户余额 0~1 万亿，过渡年限不能大于缴费年限，非数字或超限输入按字段报错；退休年龄须为 40~70 整数；缴费年限、个人账户余额与过渡年限留空按 0 参与计算
 - 表单关闭浏览器原生校验拦截，金额与年限支持任意小数步进，所有错误统一走本地化校验文案
-- 结果可导出为 JSON / PNG / PDF（PNG、PDF 依赖按需动态加载，首屏约 206 KiB，不含导出依赖）；导出只使用最近一次成功计算的输入快照，修改表单或规则年份后旧结果保留但标记「已过期」、禁用导出并可一键重算，修改回原值可恢复；导出失败时清空生成时间并提示
-- 最多保存 3 个本地方案，刷新后仍保留，支持载入、二次确认删除与并排对比（含各方案相对第一个方案的差额）；方案存 `localStorage`，读取时校验完整字段，损坏数据自动过滤，存储不可用时降级为仅当前页面有效
-- 支持导入本应用导出的 JSON 恢复参数并自动重算：先做全字段严格校验，非法文件不修改表单并统一提示导入失败
+- 结果可导出为 JSON / PNG / PDF（PNG、PDF 依赖按需动态加载，首屏约 207 KiB，不含导出依赖）；导出只使用最近一次成功计算的输入快照，修改表单或规则年份后旧结果保留但标记「已过期」、禁用导出并可一键重算，修改回原值可恢复；导出失败时清空生成时间并提示
+- 最多保存 3 个本地方案，刷新后仍保留，支持载入、二次确认删除与并排对比（含各方案相对第一个方案的差额）；方案存 `localStorage`，读取时校验完整字段并用当前规则重算比对结果，损坏或过期数据自动过滤，存储不可用时降级为仅当前页面有效
+- 支持导入本应用导出的 JSON 恢复参数并自动重算：文件上限 256 KB，先做全字段严格校验，非法文件不修改表单并统一提示导入失败
 - 中英文双语，支持页面按钮手动切换并记住选择（默认按浏览器语言），切换时同步 `<html lang>` 与页面标题
 - 导出物包含生成时间与免责声明；JSON 含完整输入快照、粗估区间与规则元信息，PNG/PDF 含公式代入值、退休年龄、规则依据、生成时间与免责声明
 - 可选的访问日志服务：Express + MongoDB（前端暂未接入）
 
 ## 前置要求
 
-- Node.js >= 18（开发时使用 22.x 验证）
+- Node.js >= 22（Vue CLI 构建与 Jest 由 Node 运行，已在 22.x 验证）
 - Bun >= 1.4.5（用于安装依赖和执行脚本；Vue CLI 构建与 Jest 仍由 Node 运行）
 - MongoDB 仅日志服务需要，不启动服务可不装
 
@@ -34,18 +34,22 @@ bun run serve       # 开发模式，http://localhost:9081
 bun run build       # 生产构建，产物在 dist/
 ```
 
+首次克隆可直接 `bun install`。从 Yarn/npm 切换或在旧依赖目录上操作时，先清理旧 `node_modules` 再执行 `bun install --frozen-lockfile`，避免旧依赖目录残留导致解析错挂。依赖默认通过 `bunfig.toml` 使用 npmmirror 镜像。
+
 ## 命令
 
 | 命令 | 说明 |
 | --- | --- |
 | `bun run serve` | 开发服务器，端口 9081 |
 | `bun run build` | 生产构建到 `dist/` |
-| `bun run lint` | ESLint 检查（`vue-cli-service lint`） |
-| `bun run format` | Prettier 格式化 `src`、`tests`、`server` 与根目录 JS |
+| `bun run lint` | ESLint 9 检查（Flat Config，`eslint.config.mjs`） |
+| `bun run format` | Prettier 格式化 `src`、`tests`、`server` 与根目录 JS/MJS |
 | `bun run format:check` | 只校验格式，不写文件，适合 CI |
 | `bun run test:unit` | Jest 单元测试 |
 | `bun run verify` | 依次跑格式校验、Lint、单测、构建 |
 | `bun run server` | 启动访问日志服务，默认 http://localhost:3000 |
+
+GitHub Actions CI（`.github/workflows/ci.yml`）在 push 到 `master` 与 pull request 时运行 `bun install --frozen-lockfile` 和 `bun run verify`。
 
 ## 目录
 
@@ -57,17 +61,20 @@ src/
   composables/usePensionExport.js      JSON / PNG / PDF 导出与截图
   composables/useSavedPlans.js         方案校验、本地持久化与对比
   utils/storage.js                     localStorage 安全读写（失败静默降级）
+  utils/schema.js                      规则、元信息与存储字段的运行时 schema 校验
   data/rules.json                      地区 / 年份维度的规则配置
   data/ruleMeta.json                   规则更新时间与过时标记
   locales/{zh,en}.json                 文案
   main.js                              i18n 初始化与挂载
-tests/unit/                            计算逻辑、组件、接口三类测试
+tests/unit/                            计算逻辑、组件、接口、方案存储四类测试
 server/                                访问日志接口（可选）
   app.js                               组装 Express（便于接口测试）
   index.js                             启动、Mongo 连接、优雅退出
   models/userLog.js                    日志 Schema
   routes/api.js                        POST /api/log
 docs/design.md                         需求边界、计算口径、规则扩展方式
+eslint.config.mjs                      ESLint 9 Flat Config
+.github/workflows/ci.yml               GitHub Actions CI（安装依赖 + verify）
 ```
 
 ## 计算口径
@@ -121,6 +128,7 @@ MONGO_URI=mongodb://127.0.0.1:27017/pension_calculator
 - 计算逻辑只改 `src/composables/usePensionCalculator.js`，组件不重复实现公式与校验
 - 计算层只抛带 `code` 的错误，文案统一走 `locales/*.json` 的 `errors.<code>`，不在逻辑里写自然语言
 - 规则与文案要成对更新：`rules.json` 加地区，`locales/*.json` 同步加 `regions` 文案
+- 规则、规则元信息与方案存储的运行时校验收敛在 `src/utils/schema.js`（输入校验仍在 `validateInputs()`），改结构时同步维护
 
 ## 已知限制
 
@@ -131,7 +139,7 @@ MONGO_URI=mongodb://127.0.0.1:27017/pension_calculator
 - 输入上限偏宽松（年限 80 年、金额 10 亿/1 万亿），只用于拦截明显不合理的输入与浮点溢出；业务交叉校验只做了「过渡年限 ≤ 缴费年限」一条
 - 粗估参考区间只是按缴费年限 ±1 年、个人账户余额 ±10% 重算得到的敏感性范围，不是官方置信区间
 - 方案与语言偏好只存 `localStorage`（方案上限 3 个），无痕模式或禁用存储时降级为仅当前页面有效
-- 导入只接受本应用导出格式（或同结构 JSON：合法 `region`、`version`、数值字段且通过完整输入校验）
+- 导入只接受本应用导出格式（或同结构 JSON：合法 `region`、`version`、数值字段且通过完整输入校验），文件大小上限 256 KB
 
 ## 许可
 

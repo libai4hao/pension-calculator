@@ -402,6 +402,23 @@ describe('PensionCalculator.vue', () => {
     const badFile = new File(['not json'], 'bad.json', { type: 'application/json' })
     await wrapper.vm.handleImportJson({ target: { files: [badFile], value: 'bad.json' } })
     expect(wrapper.text()).toContain('导入失败')
+
+    const hugeFile = new File([JSON.stringify(payload)], 'huge.json', { type: 'application/json' })
+    Object.defineProperty(hugeFile, 'size', { value: 256 * 1024 + 1 })
+    const hugeTarget = { files: [hugeFile], value: 'huge.json' }
+    await wrapper.vm.handleImportJson({ target: hugeTarget })
+    await nextTick()
+    expect(wrapper.text()).toContain('256 KB')
+    expect(hugeTarget.value).toBe('')
+    expect(wrapper.find('#averageSalary').element.value).toBe('5000')
+  })
+
+  test('结果播报容器常驻，计算结果前后都保留 aria-live', async () => {
+    const wrapper = createWrapper()
+    expect(wrapper.find('[aria-live="polite"]').exists()).toBe(true)
+    expect(wrapper.find('.result').exists()).toBe(false)
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.find('[aria-live="polite"] .result').exists()).toBe(true)
   })
 
   test('损坏的本地存储方案被过滤，保留有效方案且不显示 NaN 或 undefined', async () => {
