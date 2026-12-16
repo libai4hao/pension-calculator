@@ -42,14 +42,15 @@
 ```
 基础养老金   = (A + I) / 2 × N × basePensionFactor
 个人账户养老金 = B / M
-过渡性养老金  = I × 过渡年限 × transitionPensionFactor × transitionCoverage
+过渡性养老金  = 过渡计发基数 × 过渡年限 × transitionPensionFactor × transitionCoverage
 合计          = 基础养老金 + 个人账户养老金 + 过渡性养老金
 ```
 
 - `I` 留空时按缴费指数 1.0 处理，即 `I = A`
+- 过渡计发基数由 `transitionBase` 决定：`indexed`（`I`，默认）、`average`（`A`，上海按上年度月平均工资 × 视同缴费年限 × 1.2%，暂不含 1993–1997 年虚账实记 ÷ 120 部分）、`averageAndIndexed`（`(A + I) / 2`，重庆按建立个人账户前年限 × 1.4%）
 - 各分项与合计均四舍五入保留 2 位小数
-- 系数全部取自 `rules.json`，缺省值为 `basePensionFactor = 0.01`、`transitionPensionFactor = 0.01`、`transitionCoverage = 1`
-- `calculatePension()` 返回 `{ total, basePension, personalPension, transitionPension, months, indexedSalary, factors: { basePensionFactor, transitionPensionFactor, transitionCoverage } }`，`factors` 供界面解释公式代入值
+- 系数全部取自 `rules.json`，缺省值为 `basePensionFactor = 0.01`、`transitionPensionFactor = 0.01`、`transitionCoverage = 1`、`transitionBase = "indexed"`
+- `calculatePension()` 返回 `{ total, basePension, personalPension, transitionPension, months, indexedSalary, factors: { basePensionFactor, transitionPensionFactor, transitionCoverage, transitionBase } }`，`factors` 供界面按地区口径选择公式解释并代入值
 - `estimatePensionRange(input)` 复用 `calculatePension()` 给出粗估参考区间：缴费年限分别减 1 / 加 1 年（夹在 0~80 且过渡年限同步不超过缴费年限）、个人账户余额分别乘 0.9 / 1.1（夹在 ±10% 后四舍五入并限制 ≤ 1 万亿）重算得到 `{ low, high }`；仅表达粗略敏感性，不是官方区间或置信区间
 - `getRuleMeta(region, version)` 读取 `src/data/ruleMeta.json`，返回 `{ updatedAt, outdated }`；缺失时回落为 `{ updatedAt: String(version ?? ''), outdated: false }`，界面据此展示规则更新时间、来源与过时提示
 - 计发月数优先读 `rules.distributionMonths[年龄]`，缺省回落到国标 40~70 岁计发月数表；年龄不在表中直接报错，不返回 NaN
@@ -78,10 +79,11 @@
 ```json
 {
   "shanghai": {
-    "2023": {
+    "2025": {
       "basePensionFactor": 0.01,
-      "transitionPensionFactor": 0.01,
+      "transitionPensionFactor": 0.012,
       "transitionCoverage": 1,
+      "transitionBase": "average",
       "distributionMonths": { "50": 195, "55": 170, "60": 139, "65": 101 }
     }
   }
@@ -95,9 +97,10 @@
 | `basePensionFactor` | 否 | 基础养老金计发比例，默认 0.01 |
 | `transitionPensionFactor` | 否 | 过渡性养老金系数，默认 0.01 |
 | `transitionCoverage` | 否 | 过渡性养老金覆盖比例，默认 1 |
+| `transitionBase` | 否 | 过渡计发基数：`indexed`（默认）/ `average` / `averageAndIndexed` |
 | `distributionMonths` | 否 | 按年龄覆盖计发月数，缺的年龄用国标表 |
 
-`src/data/ruleMeta.json` 按 `地区 → 年份 → { updatedAt, outdated }` 记录规则元信息；新增或更新规则年份时应同步维护，否则界面只能显示保守回落值。当前两地 2023 规则均标记 `updatedAt: "2023-12"`、`outdated: true`，界面提示内置简化规则可能已过时。
+`src/data/ruleMeta.json` 按 `地区 → 年份 → { updatedAt, outdated }` 记录规则元信息；新增或更新规则年份时应同步维护，否则界面只能显示保守回落值。当前两地 2023、2024 规则标记 `outdated: true`；2025 规则 `updatedAt: "2025-12"`、`outdated: false`，上海过渡口径按 1.2% × 月平均工资（不含虚账实记），重庆按 1.4% ×（平均工资与指数化工资的平均值）。
 
 ### 新增地区
 
@@ -139,7 +142,7 @@
 
 以下为 2026-12 实测（webpack 输出，未压缩）：
 
-- 首屏只加载 `chunk-vendors`（约 150 KiB）、`index`（约 45 KiB）与 CSS（约 5.3 KiB），合计约 201 KiB，不含任何导出依赖
+- 首屏只加载 `chunk-vendors`（约 150 KiB）、`index`（约 48 KiB）与 CSS（约 5.8 KiB），合计约 204 KiB，不含任何导出依赖
 - `export-image` chunk（约 199 KiB）就是 html2canvas 本体，点击「导出图片/PDF」时才加载
 - `export-pdf` chunk（约 352 KiB，jspdf 本体与 fflate）连同其依赖 chunk `427`（raf、rgbcolor、core-js 补丁，约 144 KiB）与 `179`（DOMPurify，约 22 KiB）只在点击「导出 PDF」时加载；jspdf 内部还会再懒加载一次 html2canvas（复用 `export-image` chunk）
 - 点击「导出图片」实际下载约 199 KiB；点击「导出 PDF」专有部分约 518 KiB（`export-pdf` + `427` + `179`），首次导出连同共享 html2canvas 实际下载约 717 KiB，若此前已导出过图片则新增约 518 KiB

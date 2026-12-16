@@ -213,9 +213,11 @@ export function validateInputs(input = {}) {
 /**
  * 计算养老金，返回总额与三段式明细。
  *
- * 基础养老金   = (全省上年度在岗职工月平均工资 + 本人指数化月平均缴费工资) / 2 × 缴费年限 × 计发比例
+ * 基础养老金   = (当地上年度在岗职工月平均工资 + 本人指数化月平均缴费工资) / 2 × 缴费年限 × 计发比例
  * 个人账户养老金 = 个人账户余额 / 计发月数
- * 过渡性养老金  = 本人指数化月平均缴费工资 × 过渡年限 × 过渡系数 × 覆盖比例
+ * 过渡性养老金  = 过渡计发基数 × 过渡年限 × 过渡系数 × 覆盖比例
+ *   过渡计发基数由 rules.json 的 transitionBase 决定：
+ *   indexed（指数化工资，默认）/ average（当地平均工资，上海）/ averageAndIndexed（两者平均，重庆）
  *
  * 本人指数化月平均缴费工资不填时按 1.0 的缴费指数处理，即等于平均工资。
  * 入参非法或规则缺失时抛出带 code 的错误，由调用方翻译。
@@ -249,10 +251,20 @@ export function calculatePension(input = {}) {
   const basePensionFactor = toNumber(rules.basePensionFactor, 0.01)
   const transitionPensionFactor = toNumber(rules.transitionPensionFactor, 0.01)
   const transitionCoverage = toNumber(rules.transitionCoverage, 1)
+  const transitionBase = ['indexed', 'average', 'averageAndIndexed'].includes(rules.transitionBase)
+    ? rules.transitionBase
+    : 'indexed'
+  const transitionBaseAmount =
+    transitionBase === 'average'
+      ? average
+      : transitionBase === 'averageAndIndexed'
+        ? (average + indexed) / 2
+        : indexed
 
   const basePension = ((average + indexed) / 2) * years * basePensionFactor
   const personalPension = balance / months
-  const transitionPension = indexed * transition * transitionPensionFactor * transitionCoverage
+  const transitionPension =
+    transitionBaseAmount * transition * transitionPensionFactor * transitionCoverage
 
   const result = {
     total: round2(basePension + personalPension + transitionPension),
@@ -265,6 +277,7 @@ export function calculatePension(input = {}) {
       basePensionFactor,
       transitionPensionFactor,
       transitionCoverage,
+      transitionBase,
     },
   }
 

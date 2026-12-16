@@ -68,7 +68,7 @@ describe('PensionCalculator.vue', () => {
     const wrapper = createWrapper()
     await wrapper.find('#region').setValue('chongqing')
 
-    expect(wrapper.find('#version').element.value).toBe('2023')
+    expect(wrapper.find('#version').element.value).toBe('2025')
   })
 
   test('重置后回到默认输入并清空结果', async () => {
@@ -109,12 +109,15 @@ describe('PensionCalculator.vue', () => {
     await wrapper.find('form').trigger('submit')
 
     expect(wrapper.find('.result').exists()).toBe(true)
-    // 基础 8123×30.5×1% = 2477.515；个人 123456/139 ≈ 888.17；过渡 8123×5×1% = 406.15
-    expect(wrapper.text()).toContain('3771.84')
+    // 基础 8123×30.5×1% = 2477.52；个人 123456/139 ≈ 888.17；上海过渡 8123×5×1.2% = 487.38
+    expect(wrapper.text()).toContain('3853.07')
+    expect(wrapper.text()).toContain('过渡性养老金 = 8123.00 × 5 年 × 1.2% × 100% = 487.38 元')
+    expect(wrapper.text()).toContain('不含虚账实记部分')
   })
 
   test('字段解释、缴费档次辅助填写与规则过时提示可见', async () => {
     const wrapper = createWrapper()
+    await wrapper.find('#version').setValue('2023')
 
     expect(wrapper.findAll('.field-hint').length).toBeGreaterThanOrEqual(6)
     expect(wrapper.text()).toContain('不知道指数化工资？按缴费档次快速填入')
@@ -147,6 +150,7 @@ describe('PensionCalculator.vue', () => {
 
   test('结果展示计算过程、粗估区间与计算依据假设', async () => {
     const wrapper = createWrapper()
+    await wrapper.find('#version').setValue('2023')
     await wrapper.find('form').trigger('submit')
 
     const text = wrapper.text()
@@ -157,7 +161,7 @@ describe('PensionCalculator.vue', () => {
     expect(text).toContain('3096.98')
     expect(text).toContain('3429.64')
     expect(text).toContain('规则更新时间：2023-12')
-    expect(text).toContain('规则来源：项目内置简化规则')
+    expect(text).toContain('规则来源：项目内置规则')
     expect(text).toContain('该规则年份可能已过时')
     expect(wrapper.find('.breakdown').text()).toContain('退休年龄')
     expect(wrapper.find('.breakdown').text()).toContain('60 岁')
@@ -238,10 +242,10 @@ describe('PensionCalculator.vue', () => {
       })
       const payload = JSON.parse(text)
       expect(payload.averageSalary).toBe(8000)
-      expect(payload.version).toBe('2023')
+      expect(payload.version).toBe('2025')
       expect(payload.result.total).toBe(3263.31)
       expect(payload.estimateRange).toEqual({ low: 3096.98, high: 3429.64 })
-      expect(payload.ruleMeta).toEqual({ updatedAt: '2023-12', outdated: true })
+      expect(payload.ruleMeta).toEqual({ updatedAt: '2025-12', outdated: false })
       expect(typeof payload.exportedAt).toBe('string')
       expect(payload.disclaimer).toContain('仅用于粗略估算')
 
@@ -333,7 +337,8 @@ describe('PensionCalculator.vue', () => {
     expect(wrapper.find('#contributionYears').element.value).toBe('25')
     expect(wrapper.find('#retirementAge').element.value).toBe('55')
     expect(wrapper.find('#transitionYears').element.value).toBe('5')
-    expect(wrapper.text()).toContain('1970.59')
+    // 重庆 2023：基础 1250 + 个人 470.59 + 过渡 (5000+5000)/2×5×1.4%=350
+    expect(wrapper.text()).toContain('2070.59')
     expect(inputTarget.value).toBe('')
 
     const badCases = [

@@ -660,13 +660,21 @@ export default {
         },
         {
           key: 'transition',
-          text: t('formulas.transition', {
-            indexed: formatAmount(result.value.indexedSalary),
-            years: snapshot.transitionYears,
-            factor: formatPercent(factors.transitionPensionFactor ?? 0.01),
-            coverage: formatPercent(factors.transitionCoverage ?? 1),
-            amount: formatAmount(result.value.transitionPension),
-          }),
+          text: t(
+            factors.transitionBase === 'average'
+              ? 'formulas.transitionAverage'
+              : factors.transitionBase === 'averageAndIndexed'
+                ? 'formulas.transitionAverageAndIndexed'
+                : 'formulas.transition',
+            {
+              average: formatAmount(snapshot.averageSalary),
+              indexed: formatAmount(result.value.indexedSalary),
+              years: snapshot.transitionYears,
+              factor: formatPercent(factors.transitionPensionFactor ?? 0.01),
+              coverage: formatPercent(factors.transitionCoverage ?? 1),
+              amount: formatAmount(result.value.transitionPension),
+            }
+          ),
         },
       ]
     })
@@ -1198,8 +1206,39 @@ button.primary:disabled {
 
 @media (max-width: 600px) {
   .pension-calculator {
-    padding: 1rem;
+    padding: 0.875rem;
     border-radius: 4px;
+  }
+
+  .form-group {
+    flex-basis: 100%;
+  }
+
+  input,
+  select {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 40px;
+  }
+
+  button {
+    min-height: 40px;
+  }
+
+  .result .total,
+  .breakdown li {
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+  }
+
+  .saved-actions {
+    flex-wrap: wrap;
+  }
+
+  .compare-table th,
+  .compare-table td {
+    padding: 0.35rem 0.4rem;
+    font-size: 0.75rem;
   }
 }
 </style>

@@ -33,7 +33,8 @@ const codeOf = (fn) => {
 describe('usePensionCalculator', () => {
   test('规则清单来自 rules.json', () => {
     expect(getRegions()).toEqual(['shanghai', 'chongqing'])
-    expect(getVersions('shanghai')).toEqual(['2023'])
+    expect(getVersions('shanghai')).toEqual(['2025', '2024', '2023'])
+    expect(getVersions('chongqing')).toEqual(['2025', '2024', '2023'])
   })
 
   test('上海 2023：三段式明细与合计一致', () => {
@@ -43,14 +44,14 @@ describe('usePensionCalculator', () => {
     expect(result.basePension).toBeCloseTo(1500, 2)
     // 个人账户 = 100000 / 139
     expect(result.personalPension).toBeCloseTo(719.42, 2)
-    // 过渡性 = 5000 × 10 × 1% = 500
-    expect(result.transitionPension).toBeCloseTo(500, 2)
-    expect(result.total).toBeCloseTo(2719.42, 2)
+    // 上海过渡性 = 当地月平均工资 5000 × 视同缴费 10 年 × 1.2% = 600（不含虚账实记部分）
+    expect(result.transitionPension).toBeCloseTo(600, 2)
+    expect(result.total).toBeCloseTo(2819.42, 2)
     expect(result.months).toBe(139)
     expect(result.indexedSalary).toBe(5000)
   })
 
-  test('重庆 2023：不同年限与余额', () => {
+  test('重庆 2023：过渡性养老金按平均工资与指数化工资的平均值 × 1.4%', () => {
     const result = calculatePension({
       ...baseInput,
       averageSalary: 4000,
@@ -62,8 +63,32 @@ describe('usePensionCalculator', () => {
 
     expect(result.basePension).toBeCloseTo(1000, 2)
     expect(result.personalPension).toBeCloseTo(575.54, 2)
-    expect(result.transitionPension).toBeCloseTo(200, 2)
-    expect(result.total).toBeCloseTo(1775.54, 2)
+    // (4000 + 4000) / 2 × 5 × 1.4% = 280
+    expect(result.transitionPension).toBeCloseTo(280, 2)
+    expect(result.total).toBeCloseTo(1855.54, 2)
+  })
+
+  test('2024/2025 规则沿用现行地区口径，最新版本为 2025', () => {
+    const shanghai = calculatePension({
+      ...baseInput,
+      selectedVersion: '2025',
+    })
+    expect(shanghai.transitionPension).toBeCloseTo(600, 2)
+
+    const chongqing = calculatePension({
+      ...baseInput,
+      averageSalary: 8000,
+      indexedSalary: 12000,
+      contributionYears: 30,
+      personalAccountBalance: 0,
+      transitionYears: 10,
+      selectedRegion: 'chongqing',
+      selectedVersion: '2025',
+    })
+    // 基础 (8000 + 12000) / 2 × 30 × 1% = 3000；过渡 (8000 + 12000) / 2 × 10 × 1.4% = 1400
+    expect(chongqing.basePension).toBeCloseTo(3000, 2)
+    expect(chongqing.transitionPension).toBeCloseTo(1400, 2)
+    expect(chongqing.total).toBeCloseTo(4400, 2)
   })
 
   test('指数化工资高于平均工资时抬高基础与过渡部分', () => {
@@ -103,8 +128,9 @@ describe('usePensionCalculator', () => {
 
     expect(result.factors).toEqual({
       basePensionFactor: 0.01,
-      transitionPensionFactor: 0.01,
+      transitionPensionFactor: 0.012,
       transitionCoverage: 1,
+      transitionBase: 'average',
     })
   })
 
@@ -112,8 +138,8 @@ describe('usePensionCalculator', () => {
     const result = calculatePension(baseInput)
     const range = estimatePensionRange(baseInput)
 
-    expect(range.low).toBeCloseTo(2597.48, 2)
-    expect(range.high).toBeCloseTo(2841.37, 2)
+    expect(range.low).toBeCloseTo(2697.48, 2)
+    expect(range.high).toBeCloseTo(2941.37, 2)
     expect(range.low).toBeLessThan(result.total)
     expect(range.high).toBeGreaterThan(result.total)
   })
@@ -146,8 +172,10 @@ describe('usePensionCalculator', () => {
     expect(cappedBalance.high).toBeGreaterThan(maxBalanceTotal)
   })
 
-  test('规则元信息标记 2023 规则可能过时，缺失时保守回落', () => {
+  test('规则元信息标记 2023/2024 规则过时，2025 为当前规则，缺失时保守回落', () => {
     expect(getRuleMeta('shanghai', '2023')).toEqual({ updatedAt: '2023-12', outdated: true })
+    expect(getRuleMeta('chongqing', '2024')).toEqual({ updatedAt: '2024-12', outdated: true })
+    expect(getRuleMeta('shanghai', '2025')).toEqual({ updatedAt: '2025-12', outdated: false })
     expect(getRuleMeta('shanghai', '2099')).toEqual({ updatedAt: '2099', outdated: false })
   })
 

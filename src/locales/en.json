@@ -50,17 +50,19 @@
   "formulas": {
     "base": "Base pension = ({average} + {indexed}) / 2 × {years} yrs × {factor} = {amount} CNY",
     "personal": "Personal account pension = {balance} / {months} months = {amount} CNY",
-    "transition": "Transitional pension = {indexed} × {years} yrs × {factor} × {coverage} = {amount} CNY"
+    "transition": "Transitional pension = {indexed} × {years} yrs × {factor} × {coverage} = {amount} CNY",
+    "transitionAverage": "Transitional pension = {average} × {years} yrs × {factor} × {coverage} = {amount} CNY (excluding the virtual-account portion)",
+    "transitionAverageAndIndexed": "Transitional pension = ({average} + {indexed}) / 2 × {years} yrs × {factor} × {coverage} = {amount} CNY"
   },
   "rangeLabel": "Rough reference range: about {low} – {high} CNY/month",
   "rangeHelp": "Range uses ±1 contribution year and ±10% personal account balance for illustration; it is not an official assessment.",
   "ruleInfoTitle": "Basis & assumptions",
   "ruleVersionUsed": "Rules used: {region} · {version}",
   "ruleUpdatedAt": "Rules updated: {date}",
-  "ruleSource": "Source: built-in simplified rules based on public policy outlines, not official data",
+  "ruleSource": "Source: built-in rules based on public Shanghai/Chongqing human resources notices, not official data",
   "ruleOutdatedNote": "These rules may be outdated. Check the latest local human resources and social insurance agency notices.",
   "assumption1": "Account interest, annual pension adjustments, delayed retirement and other dynamic factors are not modeled.",
-  "assumption2": "Transitional pension uses the simplified configured factors and does not break down province-specific deemed contribution differences.",
+  "assumption2": "Transitional pension follows regional rules: Shanghai uses average wage × deemed years × 1.2% (excluding the 1993–1997 virtual-account / 120 portion); Chongqing uses (average wage + indexed wage) / 2 × pre-account years × 1.4%.",
   "assumption3": "Distribution months come from configured rules and the national table for ages 40–70; results are for rough estimation only.",
   "savedTitle": "My plans (up to 3, stored in this browser)",
   "savePlan": "Save current plan",
