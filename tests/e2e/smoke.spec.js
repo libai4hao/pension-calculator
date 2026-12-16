@@ -58,8 +58,11 @@ test('计算结果与导出按钮在浏览器内可用，且语言切换同步�
   })
 
   await page.goto('/')
+  await expect(page.locator('label[for="virtualAccountAmount"]')).toContainText('上海虚账实记总额')
+  await page.locator('#virtualAccountAmount').fill('12000')
   await page.locator('form button[type="submit"]').click()
-  await expect(page.locator('.result')).toContainText('3263.31')
+  await expect(page.locator('.result')).toContainText('3363.31')
+  await expect(page.locator('.result')).toContainText('虚账实记养老金')
   await expect(page.locator('[aria-live="polite"] .result')).toBeVisible()
 
   const downloadPromise = page.waitForEvent('download')
@@ -71,5 +74,8 @@ test('计算结果与导出按钮在浏览器内可用，且语言切换同步�
   await page.getByRole('button', { name: 'English' }).click()
   await expect(page.locator('h1')).toHaveText('Pension Estimator & Plan Comparison')
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.locator('label[for="virtualAccountAmount"]')).toContainText(
+    'Shanghai virtual-account amount'
+  )
   expect(errors).toEqual([])
 })

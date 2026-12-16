@@ -17,6 +17,7 @@ export const isValidRule = (rule) => {
   if (!isPlainObject(rule)) return false
   if (!isOptionalPositiveNumber(rule.basePensionFactor)) return false
   if (!isOptionalPositiveNumber(rule.transitionPensionFactor)) return false
+  if (!isOptionalPositiveNumber(rule.virtualAccountDivisor)) return false
   if (
     rule.transitionCoverage !== undefined &&
     (!isFiniteNumber(rule.transitionCoverage) ||

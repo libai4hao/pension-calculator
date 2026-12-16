@@ -54,6 +54,7 @@ export const LIMITS = Object.freeze({
   averageSalary: 1e9,
   indexedSalary: 1e9,
   personalAccountBalance: 1e12,
+  virtualAccountAmount: 1e9,
 })
 
 /** 表单默认值：组件初始化与重置共用，避免两处硬编码 */
@@ -64,6 +65,7 @@ export const DEFAULT_INPUTS = Object.freeze({
   personalAccountBalance: 120000,
   retirementAge: 60,
   transitionYears: 0,
+  virtualAccountAmount: '',
 })
 
 const round2 = (value) => Math.round(value * 100) / 100
@@ -199,6 +201,16 @@ export function validateInputs(input = {}) {
     errors.transitionYears = 'transitionYears'
   }
 
+  const virtualAmount = raw('virtualAccountAmount')
+  if (
+    virtualAmount !== null &&
+    (Number.isNaN(virtualAmount) ||
+      virtualAmount < 0 ||
+      virtualAmount > LIMITS.virtualAccountAmount)
+  ) {
+    errors.virtualAccountAmount = 'virtualAccountAmount'
+  }
+
   const age = Number(data.retirementAge)
   if (
     !Number.isFinite(age) ||
@@ -220,6 +232,7 @@ export function validateInputs(input = {}) {
  * 过渡性养老金  = 过渡计发基数 × 过渡年限 × 过渡系数 × 覆盖比例
  *   过渡计发基数由 rules.json 的 transitionBase 决定：
  *   indexed（指数化工资，默认）/ average（当地平均工资，上海）/ averageAndIndexed（两者平均，重庆）
+ * 虚账实记养老金 = 上海 1993–1997 年虚账实记金额 / virtualAccountDivisor（默认 120，选填，留空按 0）
  *
  * 本人指数化月平均缴费工资不填时按 1.0 的缴费指数处理，即等于平均工资。
  * 入参非法或规则缺失时抛出带 code 的错误，由调用方翻译。
@@ -233,6 +246,7 @@ export function calculatePension(input = {}) {
     personalAccountBalance,
     retirementAge,
     transitionYears,
+    virtualAccountAmount,
     selectedRegion,
     selectedVersion,
   } = data
@@ -256,6 +270,8 @@ export function calculatePension(input = {}) {
   const transitionBase = TRANSITION_BASES.includes(rules.transitionBase)
     ? rules.transitionBase
     : 'indexed'
+  const virtualAccountDivisor = toNumber(rules.virtualAccountDivisor, 120)
+  const virtualAmount = selectedRegion === 'shanghai' ? toNumber(virtualAccountAmount) : 0
   const transitionBaseAmount =
     transitionBase === 'average'
       ? average
@@ -267,18 +283,22 @@ export function calculatePension(input = {}) {
   const personalPension = balance / months
   const transitionPension =
     transitionBaseAmount * transition * transitionPensionFactor * transitionCoverage
+  const virtualAccountPension =
+    selectedRegion === 'shanghai' ? virtualAmount / virtualAccountDivisor : 0
 
   const result = {
-    total: round2(basePension + personalPension + transitionPension),
+    total: round2(basePension + personalPension + transitionPension + virtualAccountPension),
     basePension: round2(basePension),
     personalPension: round2(personalPension),
     transitionPension: round2(transitionPension),
+    virtualAccountPension: round2(virtualAccountPension),
     months,
     indexedSalary: round2(indexed),
     factors: {
       basePensionFactor,
       transitionPensionFactor,
       transitionCoverage,
+      virtualAccountDivisor,
       transitionBase,
     },
   }
@@ -289,6 +309,7 @@ export function calculatePension(input = {}) {
     result.basePension,
     result.personalPension,
     result.transitionPension,
+    result.virtualAccountPension,
   ]
   if (!resultValues.every((value) => Number.isFinite(value))) {
     fail('calculationOverflow')

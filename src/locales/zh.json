@@ -26,7 +26,8 @@
     "contributionYears": "累计缴纳养老保险的年限，可按实际缴费月数折算为年（如 30 年 6 个月填 30.5）。",
     "personalAccountBalance": "养老保险个人账户累计储存额，可在电子社保卡、当地人社 App 或社保大厅查询。",
     "retirementAge": "选择办理退休时对应的年龄，40~70 周岁整数；计发月数按该年龄确定。",
-    "transitionYears": "视同缴费年限或建立个人账户前的过渡年限，没有相关经历填 0；不能大于缴费年限。"
+    "transitionYears": "视同缴费年限或建立个人账户前的过渡年限，没有相关经历填 0；不能大于缴费年限。",
+    "virtualAccountAmount": "1993–1997 年虚账实记金额，按 ÷120 计入过渡性养老金；不清楚或不属于该范围请留空，按 0 计。"
   },
   "calculate": "计算",
   "reset": "重置",
@@ -51,8 +52,9 @@
     "base": "基础养老金 = ({average} + {indexed}) ÷ 2 × {years} 年 × {factor} = {amount} 元",
     "personal": "个人账户养老金 = {balance} ÷ {months} 个月 = {amount} 元",
     "transition": "过渡性养老金 = {indexed} × {years} 年 × {factor} × {coverage} = {amount} 元",
-    "transitionAverage": "过渡性养老金 = {average} × {years} 年 × {factor} × {coverage} = {amount} 元（不含虚账实记部分）",
-    "transitionAverageAndIndexed": "过渡性养老金 = ({average} + {indexed}) ÷ 2 × {years} 年 × {factor} × {coverage} = {amount} 元"
+    "transitionAverage": "过渡性养老金（不含虚账实记）= {average} × {years} 年 × {factor} × {coverage} = {amount} 元",
+    "transitionAverageAndIndexed": "过渡性养老金 = ({average} + {indexed}) ÷ 2 × {years} 年 × {factor} × {coverage} = {amount} 元",
+    "virtualAccount": "虚账实记养老金 = {amount} ÷ {months} = {result} 元"
   },
   "rangeLabel": "粗估参考区间：约 {low} ~ {high} 元/月",
   "rangeHelp": "区间按缴费年限 ±1 年、个人账户余额 ±10% 浮动测算，不代表官方核定范围。",
@@ -62,7 +64,7 @@
   "ruleSource": "规则来源：项目内置规则，条款口径参考上海/重庆人社公开文件（非官方发布数据）",
   "ruleOutdatedNote": "该规则年份可能已过时，最新政策请以当地人社部门与社保经办机构为准。",
   "assumption1": "不计个人账户记账利率、养老金年度上调、延迟退休等动态因素。",
-  "assumption2": "过渡性养老金按地区口径估算：上海按上年度月平均工资 × 视同缴费年限 × 1.2%（不含 1993–1997 年虚账实记 ÷ 120 部分）；重庆按（平均工资 + 指数化工资）÷ 2 × 建立个人账户前年限 × 1.4%。",
+  "assumption2": "过渡性养老金按地区口径估算：上海按上年度月平均工资 × 视同缴费年限 × 1.2%，1993–1997 年虚账实记可另填金额按 ÷120 计入；重庆按（平均工资 + 指数化工资）÷ 2 × 建立个人账户前年限 × 1.4%。",
   "assumption3": "计发月数按规则配置与国标 40~70 岁表确定；估算结果仅供粗算参考。",
   "savedTitle": "我的方案（最多 3 个，保存在本机浏览器）",
   "savePlan": "保存当前方案",
@@ -98,6 +100,10 @@
     "exportFailed": "导出失败，请重试。",
     "importFailed": "导入失败：请选择本工具导出的 JSON 文件。",
     "importTooLarge": "导入失败：JSON 文件不能超过 256 KB。",
-    "unknown": "计算出错，请检查输入后重试。"
-  }
+    "unknown": "计算出错，请检查输入后重试。",
+    "virtualAccountAmount": "虚账实记金额需在 0 ~ 10 亿之间，留空按 0 计。"
+  },
+  "virtualAccountAmount": "上海虚账实记总额（元，选填）",
+  "virtualAccountPlaceholder": "留空按 0 计",
+  "virtualAccountPension": "虚账实记养老金"
 }

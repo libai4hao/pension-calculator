@@ -128,8 +128,32 @@ describe('PensionCalculator.vue', () => {
     expect(wrapper.find('.result').exists()).toBe(true)
     // 基础 8123×30.5×1% = 2477.52；个人 123456/139 ≈ 888.17；上海过渡 8123×5×1.2% = 487.38
     expect(wrapper.text()).toContain('3853.07')
-    expect(wrapper.text()).toContain('过渡性养老金 = 8123.00 × 5 年 × 1.2% × 100% = 487.38 元')
-    expect(wrapper.text()).toContain('不含虚账实记部分')
+    expect(wrapper.text()).toContain(
+      '过渡性养老金（不含虚账实记）= 8123.00 × 5 年 × 1.2% × 100% = 487.38 元'
+    )
+  })
+
+  test('上海显示虚账实记选填字段并计入结果，校验非法值，切换重庆后隐藏且清空', async () => {
+    const wrapper = createWrapper()
+    expect(wrapper.find('#virtualAccountAmount').exists()).toBe(true)
+
+    await wrapper.find('#virtualAccountAmount').setValue('12000')
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.text()).toContain('3363.31')
+    expect(wrapper.find('.breakdown').text()).toContain('虚账实记养老金')
+    expect(wrapper.text()).toContain('虚账实记养老金 = 12000.00 ÷ 120 = 100.00 元')
+
+    await wrapper.find('#virtualAccountAmount').setValue('-1')
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.text()).toContain('虚账实记金额需在 0 ~ 10 亿之间')
+    expect(wrapper.find('.result').exists()).toBe(false)
+
+    await wrapper.find('#virtualAccountAmount').setValue('12000')
+    await wrapper.find('#region').setValue('chongqing')
+    expect(wrapper.find('#virtualAccountAmount').exists()).toBe(false)
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.find('.breakdown').text()).not.toContain('虚账实记养老金')
+    expect(wrapper.find('#virtualAccountAmount').exists()).toBe(false)
   })
 
   test('字段解释、缴费档次辅助填写与规则过时提示可见', async () => {
@@ -189,7 +213,7 @@ describe('PensionCalculator.vue', () => {
     await wrapper.find('#transitionYears').setValue('5')
     await wrapper.find('form').trigger('submit')
     expect(wrapper.text()).toContain(
-      'Transitional pension = 8000.00 × 5 yrs × 1.2% × 100% = 480.00 CNY (excluding the virtual-account portion)'
+      'Transitional pension (excluding virtual-account portion) = 8000.00 × 5 yrs × 1.2% × 100% = 480.00 CNY'
     )
 
     await wrapper.find('#region').setValue('chongqing')
@@ -276,6 +300,7 @@ describe('PensionCalculator.vue', () => {
       const payload = JSON.parse(text)
       expect(payload.averageSalary).toBe(8000)
       expect(payload.version).toBe('2026')
+      expect(payload.virtualAccountAmount).toBeNull()
       expect(payload.result.total).toBe(3263.31)
       expect(payload.estimateRange).toEqual({ low: 3096.98, high: 3429.64 })
       expect(payload.ruleMeta).toEqual({ updatedAt: '2026-12', outdated: false })
@@ -411,6 +436,39 @@ describe('PensionCalculator.vue', () => {
     expect(wrapper.text()).toContain('256 KB')
     expect(hugeTarget.value).toBe('')
     expect(wrapper.find('#averageSalary').element.value).toBe('5000')
+  })
+
+  test('导入上海 JSON 可恢复虚账实记字段，非法虚账金额被拒绝且不改当前表单', async () => {
+    const wrapper = createWrapper()
+    const payload = {
+      region: 'shanghai',
+      version: '2026',
+      averageSalary: 8000,
+      indexedSalary: null,
+      contributionYears: 30,
+      personalAccountBalance: 120000,
+      retirementAge: 60,
+      transitionYears: 0,
+      virtualAccountAmount: 12000,
+    }
+    const file = new File([JSON.stringify(payload)], 'plan.json', { type: 'application/json' })
+    await wrapper.vm.handleImportJson({ target: { files: [file], value: 'plan.json' } })
+    await nextTick()
+
+    expect(wrapper.find('#virtualAccountAmount').element.value).toBe('12000')
+    expect(wrapper.text()).toContain('3363.31')
+    expect(wrapper.text()).toContain('虚账实记养老金 = 12000.00 ÷ 120 = 100.00 元')
+
+    const badFile = new File(
+      [JSON.stringify({ ...payload, virtualAccountAmount: -1 })],
+      'bad.json',
+      { type: 'application/json' }
+    )
+    await wrapper.vm.handleImportJson({ target: { files: [badFile], value: 'bad.json' } })
+    await nextTick()
+    expect(wrapper.text()).toContain('导入失败')
+    expect(wrapper.find('#virtualAccountAmount').element.value).toBe('12000')
+    expect(wrapper.text()).toContain('3363.31')
   })
 
   test('结果播报容器常驻，计算结果前后都保留 aria-live', async () => {

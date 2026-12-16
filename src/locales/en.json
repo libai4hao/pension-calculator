@@ -26,7 +26,8 @@
     "contributionYears": "Total years of pension contributions. Convert months to years, e.g. 30 years 6 months = 30.5.",
     "personalAccountBalance": "Accumulated balance in your personal pension account, available from the e-social security card or local social insurance app.",
     "retirementAge": "Choose the integer retirement age between 40 and 70; distribution months depend on this age.",
-    "transitionYears": "Deemed contribution years or years before the personal account was established. Enter 0 if not applicable; cannot exceed contribution years."
+    "transitionYears": "Deemed contribution years or years before the personal account was established. Enter 0 if not applicable; cannot exceed contribution years.",
+    "virtualAccountAmount": "1993–1997 Shanghai virtual-account amount, added to the transitional pension as ÷120. Leave blank if unsure or not applicable (treated as 0)."
   },
   "calculate": "Calculate",
   "reset": "Reset",
@@ -51,8 +52,9 @@
     "base": "Base pension = ({average} + {indexed}) / 2 × {years} yrs × {factor} = {amount} CNY",
     "personal": "Personal account pension = {balance} / {months} months = {amount} CNY",
     "transition": "Transitional pension = {indexed} × {years} yrs × {factor} × {coverage} = {amount} CNY",
-    "transitionAverage": "Transitional pension = {average} × {years} yrs × {factor} × {coverage} = {amount} CNY (excluding the virtual-account portion)",
-    "transitionAverageAndIndexed": "Transitional pension = ({average} + {indexed}) / 2 × {years} yrs × {factor} × {coverage} = {amount} CNY"
+    "transitionAverage": "Transitional pension (excluding virtual-account portion) = {average} × {years} yrs × {factor} × {coverage} = {amount} CNY",
+    "transitionAverageAndIndexed": "Transitional pension = ({average} + {indexed}) / 2 × {years} yrs × {factor} × {coverage} = {amount} CNY",
+    "virtualAccount": "Virtual-account pension = {amount} / {months} = {result} CNY"
   },
   "rangeLabel": "Rough reference range: about {low} – {high} CNY/month",
   "rangeHelp": "Range uses ±1 contribution year and ±10% personal account balance for illustration; it is not an official assessment.",
@@ -62,7 +64,7 @@
   "ruleSource": "Source: built-in rules based on public Shanghai/Chongqing human resources notices, not official data",
   "ruleOutdatedNote": "These rules may be outdated. Check the latest local human resources and social insurance agency notices.",
   "assumption1": "Account interest, annual pension adjustments, delayed retirement and other dynamic factors are not modeled.",
-  "assumption2": "Transitional pension follows regional rules: Shanghai uses average wage × deemed years × 1.2% (excluding the 1993–1997 virtual-account / 120 portion); Chongqing uses (average wage + indexed wage) / 2 × pre-account years × 1.4%.",
+  "assumption2": "Transitional pension follows regional rules: Shanghai uses average wage × deemed years × 1.2%, plus an optional 1993–1997 virtual-account amount / 120; Chongqing uses (average wage + indexed wage) / 2 × pre-account years × 1.4%.",
   "assumption3": "Distribution months come from configured rules and the national table for ages 40–70; results are for rough estimation only.",
   "savedTitle": "My plans (up to 3, stored in this browser)",
   "savePlan": "Save current plan",
@@ -98,6 +100,10 @@
     "exportFailed": "Export failed, please try again.",
     "importFailed": "Import failed: please choose a JSON file exported by this tool.",
     "importTooLarge": "Import failed: the JSON file must be 256 KB or smaller.",
-    "unknown": "Calculation failed, please check your input and try again."
-  }
+    "unknown": "Calculation failed, please check your input and try again.",
+    "virtualAccountAmount": "Virtual-account amount must be between 0 and 1,000,000,000. Leave it blank to use 0."
+  },
+  "virtualAccountAmount": "Shanghai virtual-account amount (CNY, optional)",
+  "virtualAccountPlaceholder": "Blank = 0",
+  "virtualAccountPension": "Virtual-account pension"
 }

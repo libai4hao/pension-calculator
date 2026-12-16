@@ -7,7 +7,7 @@
 当前实现（v0.1）：
 
 - 按「地区 + 规则年份」估算退休后每月养老金，覆盖上海、重庆 2023–2026 年规则
-- 输出三段式明细：基础养老金、个人账户养老金、过渡性养老金
+- 输出分项明细：基础养老金、个人账户养老金、过渡性养老金；上海另支持选填 1993–1997 年虚账实记总额并按 ÷120 单列“虚账实记养老金”
 - 字段填写说明、指数化工资快捷档次、结果公式代入过程、粗估参考区间、规则来源与过时提示
 - 最多保存 3 个本地方案并并排对比，支持载入、删除与 JSON 导入恢复
 - 结果可导出 JSON / PNG / PDF，PNG 与 PDF 依赖按需动态加载；导出物带生成时间、快照与免责声明
@@ -47,14 +47,16 @@
 基础养老金   = (A + I) / 2 × N × basePensionFactor
 个人账户养老金 = B / M
 过渡性养老金  = 过渡计发基数 × 过渡年限 × transitionPensionFactor × transitionCoverage
-合计          = 基础养老金 + 个人账户养老金 + 过渡性养老金
+虚账实记养老金 = 上海虚账实记总额 / virtualAccountDivisor（默认 120，选填，留空按 0）
+合计          = 基础养老金 + 个人账户养老金 + 过渡性养老金 + 虚账实记养老金
 ```
 
 - `I` 留空时按缴费指数 1.0 处理，即 `I = A`
-- 过渡计发基数由 `transitionBase` 决定：`indexed`（`I`，默认）、`average`（`A`，上海按上年度月平均工资 × 视同缴费年限 × 1.2%，暂不含 1993–1997 年虚账实记 ÷ 120 部分）、`averageAndIndexed`（`(A + I) / 2`，重庆按建立个人账户前年限 × 1.4%）
+- 过渡计发基数由 `transitionBase` 决定：`indexed`（`I`，默认）、`average`（`A`，上海按上年度月平均工资 × 视同缴费年限 × 1.2%，另可加选填虚账实记 ÷ 120）、`averageAndIndexed`（`(A + I) / 2`，重庆按建立个人账户前年限 × 1.4%）
+- 虚账实记金额仅上海参与计算（其他地区忽略并在快照中记为 `null`），按规则 `virtualAccountDivisor`（默认 120）折算为“虚账实记养老金”单列，留空按 0 处理，不影响原有默认结果
 - 各分项与合计均四舍五入保留 2 位小数
-- 系数全部取自 `rules.json`，缺省值为 `basePensionFactor = 0.01`、`transitionPensionFactor = 0.01`、`transitionCoverage = 1`、`transitionBase = "indexed"`
-- `calculatePension()` 返回 `{ total, basePension, personalPension, transitionPension, months, indexedSalary, factors: { basePensionFactor, transitionPensionFactor, transitionCoverage, transitionBase } }`，`factors` 供界面按地区口径选择公式解释并代入值
+- 系数全部取自 `rules.json`，缺省值为 `basePensionFactor = 0.01`、`transitionPensionFactor = 0.01`、`transitionCoverage = 1`、`virtualAccountDivisor = 120`、`transitionBase = "indexed"`
+- `calculatePension()` 返回 `{ total, basePension, personalPension, transitionPension, virtualAccountPension, months, indexedSalary, factors: { basePensionFactor, transitionPensionFactor, transitionCoverage, virtualAccountDivisor, transitionBase } }`，`factors` 供界面按地区口径选择公式解释并代入值
 - `estimatePensionRange(input)` 复用 `calculatePension()` 给出粗估参考区间：缴费年限分别减 1 / 加 1 年（夹在 0~80 且过渡年限同步不超过缴费年限）、个人账户余额分别乘 0.9 / 1.1（夹在 ±10% 后四舍五入并限制 ≤ 1 万亿）重算得到 `{ low, high }`；仅表达粗略敏感性，不是官方区间或置信区间
 - 规则与元信息加载时分别经 `isValidRule()` / `isValidRuleMeta()` 校验（`src/utils/schema.js`），非法规则抛 `invalidRule`，元信息不合法时回落为 `{ updatedAt: String(version ?? ''), outdated: true }`
 - `getRuleMeta(region, version)` 读取 `src/data/ruleMeta.json`，返回 `{ updatedAt, outdated }`；缺失时回落为 `{ updatedAt: String(version ?? ''), outdated: true }`，界面据此展示规则更新时间、来源与过时提示
@@ -64,18 +66,19 @@
 
 - 平均工资 (0, 10 亿]
 - 缴费年限、过渡年限 [0, 80]，个人账户余额 [0, 1 万亿]
+- 上海虚账实记金额选填，留空按 0，填了须在 [0, 10 亿] 内；仅上海界面显示与参与计算，切到其他地区时清空
 - 退休年龄 40~70 岁的整数
 - 指数化工资可留空（按 1.0 处理），填了必须在 (0, 10 亿] 内，不再静默回退成平均工资
 - 填了但不是有限数字（如 `abc`、`Infinity`）按该字段报错，不被吞成 0；留空仍按各字段默认语义处理
 - 唯一的跨字段校验：过渡年限 ≤ 缴费年限（过渡性养老金只覆盖缴费年限内的视同缴费部分）；缴费年限留空按 0 参与，缴费年限自身非法时只报字段错误、跳过交叉校验
-- 表单使用 `novalidate`，关闭浏览器原生约束校验拦截，所有输入（包括非整百金额、小数年限）统一走 `validateInputs()` 与本地化错误文案
+- 表单使用 `novalidate`，关闭浏览器原生约束校验拦截，所有输入（包括非整百金额、小数年限与虚账实记金额）统一走 `validateInputs()` 与本地化错误文案
 - `null` / `undefined` 整体按空表单处理，报带错误码的错误而不是抛原始 TypeError
 
-上限统一收敛在 `usePensionCalculator.js` 的 `LIMITS` 常量里，只用于拦截明显不合理的输入与浮点溢出；即便如此，规则系数若被配得极大仍可能相乘溢出，`calculatePension()` 在返回前兜底检查合计与三个分项结果是否有限，不把 `Infinity` 交给界面（溢出抛 `calculationOverflow`）。
+上限统一收敛在 `usePensionCalculator.js` 的 `LIMITS` 常量里，只用于拦截明显不合理的输入与浮点溢出；即便如此，规则系数若被配得极大仍可能相乘溢出，`calculatePension()` 在返回前兜底检查合计与各分项结果（含虚账实记养老金）是否有限，不把 `Infinity` 交给界面（溢出抛 `calculationOverflow`）。
 
 `validateInputs()` 返回 `{ 字段名: 错误码 }`，错误码与字段同名；计算层遇到规则缺失等异常时抛 `Error` 并挂 `code`。文案统一在 `src/locales/*.json` 的 `errors.<code>` 下维护，逻辑层不出现自然语言，英文界面不会冒出中文报错。
 
-可用的错误码：`averageSalary`、`indexedSalary`、`contributionYears`、`personalAccountBalance`、`transitionYears`、`retirementAge`、`regionNotFound`、`versionNotFound`、`invalidRule`、`distributionMonths`、`calculationOverflow`、`exportFailed`、`importFailed`、`importTooLarge`、`unknown`。
+可用的错误码：`averageSalary`、`indexedSalary`、`contributionYears`、`personalAccountBalance`、`transitionYears`、`virtualAccountAmount`、`retirementAge`、`regionNotFound`、`versionNotFound`、`invalidRule`、`distributionMonths`、`calculationOverflow`、`exportFailed`、`importFailed`、`importTooLarge`、`unknown`。
 
 ## 4. 规则配置
 
@@ -88,6 +91,7 @@
       "basePensionFactor": 0.01,
       "transitionPensionFactor": 0.012,
       "transitionCoverage": 1,
+      "virtualAccountDivisor": 120,
       "transitionBase": "average",
       "distributionMonths": { "50": 195, "55": 170, "60": 139, "65": 101 }
     }
@@ -102,10 +106,11 @@
 | `basePensionFactor` | 否 | 基础养老金计发比例，默认 0.01 |
 | `transitionPensionFactor` | 否 | 过渡性养老金系数，默认 0.01 |
 | `transitionCoverage` | 否 | 过渡性养老金覆盖比例，默认 1 |
+| `virtualAccountDivisor` | 否 | 上海虚账实记金额的折算除数，默认 120；须为正数 |
 | `transitionBase` | 否 | 过渡计发基数：`indexed`（默认）/ `average` / `averageAndIndexed` |
 | `distributionMonths` | 否 | 按年龄覆盖计发月数，缺的年龄用国标表 |
 
-`src/data/ruleMeta.json` 按 `地区 → 年份 → { updatedAt, outdated }` 记录规则元信息；新增或更新规则年份时应同步维护，缺失时按 `outdated: true` 保守提示。当前两地 2023–2025 历史规则标记 `outdated: true`；2026 规则 `updatedAt: "2026-12"`、`outdated: false`，上海过渡口径按 1.2% × 月平均工资（不含虚账实记），重庆按 1.4% ×（平均工资与指数化工资的平均值）。
+`src/data/ruleMeta.json` 按 `地区 → 年份 → { updatedAt, outdated }` 记录规则元信息；新增或更新规则年份时应同步维护，缺失时按 `outdated: true` 保守提示。当前两地 2023–2025 历史规则标记 `outdated: true`；2026 规则 `updatedAt: "2026-12"`、`outdated: false`，上海过渡口径按 1.2% × 月平均工资，另加选填虚账实记 ÷ 120；重庆按 1.4% ×（平均工资与指数化工资的平均值）。
 
 ### 新增地区
 
@@ -134,13 +139,13 @@
 
 ## 6. 导出与状态一致性
 
-- 计算成功时保存「输入快照 + 规则版本 + 规则元信息 + 结果 + 粗估区间」到 `lastCalculation`，公式解释、JSON/PNG/PDF 导出只读取该快照
+- 计算成功时保存「输入快照（含上海虚账实记金额，其他地区记 `null`）+ 规则版本 + 规则元信息 + 结果 + 粗估区间」到 `lastCalculation`，公式解释、JSON/PNG/PDF 导出只读取该快照
 - 任一表单字段或规则年份变化不再清空旧结果，而是与 `lastCalculation` 的快照比对：不一致时标记 `isStale`，结果显示「已过期」提示与「重新计算」按钮并禁用导出；改回原值可恢复，重新计算后生成新快照
 - 已过期状态下重新计算会覆盖旧快照；切换地区或重置表单则清空结果与快照
 - 导出前写入 `exportedAt`（按当前语言格式化），导出失败时清空 `exportedAt` 并提示错误：JSON 载荷包含输入快照、`result`、`estimateRange`、`ruleMeta`、`exportedAt`、`disclaimer`；PNG/PDF 等待 DOM 更新后截图，生成的图片中带生成时间行；导出按钮与方案区带 `data-html2canvas-ignore`
-- 方案保存在 `localStorage` 的 `pension-calculator.saved-plans.v1`，结构为 `{ id, name, input, result, estimateRange, ruleMeta, savedAt }`，最多 3 个；读取时校验地区/版本、完整输入字段（复用 `validateInputs()`）、结果数值与系数、粗估区间与规则元信息（`src/utils/schema.js`），并用当前规则重算比对输入与结果，不一致或损坏的数据过滤；删除需二次确认；写入失败时静默降级为仅当前页面有效；方案区不参与 PNG/PDF 截图
+- 方案保存在 `localStorage` 的 `pension-calculator.saved-plans.v1`，结构为 `{ id, name, input, result, estimateRange, ruleMeta, savedAt }`，最多 3 个；读取时校验地区/版本、完整输入字段（复用 `validateInputs()`，虚账实记可选）、结果数值与系数（含 `virtualAccountPension` 与 `virtualAccountDivisor`）、粗估区间与规则元信息（`src/utils/schema.js`），并用当前规则重算比对输入与结果，不一致或损坏的数据过滤；旧版本方案缺少虚账实记字段时按 0 与 120 兜底兼容；删除需二次确认；写入失败时静默降级为仅当前页面有效；方案区不参与 PNG/PDF 截图
 - 语言偏好存 `pension-calculator.locale.v1`，只接受 `zh`/`en`，手动切换立即生效并同步 `<html lang>` 与 `document.title`
-- JSON 导入文件大小上限 256 KB（超限报 `errors.importTooLarge`），先归一化为候选输入并校验 `region`/`version` 存在、数值字段严格为有限数字、完整输入通过 `validateInputs()`，全部通过后一次性回填表单并自动重算；任何解析或校验失败统一报 `errors.importFailed` 且不修改现有表单，结束后清空 file input 以支持重复选择同一文件
+- JSON 导入文件大小上限 256 KB（超限报 `errors.importTooLarge`），先归一化为候选输入并校验 `region`/`version` 存在、数值字段严格为有限数字、上海可选 `virtualAccountAmount`（旧导出缺省按空/0 处理，非上海归一化为空）、完整输入通过 `validateInputs()`，全部通过后一次性回填表单并自动重算；任何解析或校验失败统一报 `errors.importFailed` 且不修改现有表单，结束后清空 file input 以支持重复选择同一文件
 - 表单与术语提示均为本地计算；隐私提示明确数据只存本机浏览器，不上传服务器；表单继续使用 `novalidate`，所有输入统一由 `validateInputs()` 校验并展示本地化文案
 - 结果区使用常驻的 `aria-live="polite"` 容器包裹条件渲染的结果卡片，保证结果从无到有时屏幕阅读器能捕获播报
 

@@ -52,6 +52,25 @@ describe('usePensionCalculator', () => {
     expect(result.total).toBeCloseTo(2819.42, 2)
     expect(result.months).toBe(139)
     expect(result.indexedSalary).toBe(5000)
+    expect(result.virtualAccountPension).toBe(0)
+  })
+
+  test('上海虚账实记选填，按规则除数 120 计入过渡性养老金；重庆忽略', () => {
+    const withoutVirtual = calculatePension({ ...baseInput, virtualAccountAmount: '' })
+    const withVirtual = calculatePension({ ...baseInput, virtualAccountAmount: 12000 })
+
+    expect(withoutVirtual.virtualAccountPension).toBe(0)
+    expect(withVirtual.virtualAccountPension).toBeCloseTo(100, 2)
+    expect(withVirtual.transitionPension).toBeCloseTo(600, 2)
+    expect(withVirtual.total - withoutVirtual.total).toBeCloseTo(100, 2)
+    expect(withVirtual.factors.virtualAccountDivisor).toBe(120)
+
+    const chongqing = calculatePension({
+      ...baseInput,
+      selectedRegion: 'chongqing',
+      virtualAccountAmount: 12000,
+    })
+    expect(chongqing.virtualAccountPension).toBe(0)
   })
 
   test('重庆 2023：过渡性养老金按平均工资与指数化工资的平均值 × 1.4%', () => {
@@ -133,6 +152,7 @@ describe('usePensionCalculator', () => {
       basePensionFactor: 0.01,
       transitionPensionFactor: 0.012,
       transitionCoverage: 1,
+      virtualAccountDivisor: 120,
       transitionBase: 'average',
     })
   })
@@ -222,6 +242,26 @@ describe('usePensionCalculator', () => {
       expect(validateInputs({ ...baseInput, retirementAge: 71 })).toEqual({
         retirementAge: 'retirementAge',
       })
+    })
+
+    test('虚账实记金额可留空，填了需在 0 ~ 10 亿之间', () => {
+      expect(validateInputs({ ...baseInput, virtualAccountAmount: '' })).toEqual({})
+      expect(validateInputs({ ...baseInput, virtualAccountAmount: null })).toEqual({})
+      expect(validateInputs({ ...baseInput, virtualAccountAmount: undefined })).toEqual({})
+      expect(validateInputs({ ...baseInput, virtualAccountAmount: 0 })).toEqual({})
+      expect(validateInputs({ ...baseInput, virtualAccountAmount: 1e9 })).toEqual({})
+      expect(validateInputs({ ...baseInput, virtualAccountAmount: -1 })).toEqual({
+        virtualAccountAmount: 'virtualAccountAmount',
+      })
+      expect(validateInputs({ ...baseInput, virtualAccountAmount: 1e9 + 1 })).toEqual({
+        virtualAccountAmount: 'virtualAccountAmount',
+      })
+      expect(validateInputs({ ...baseInput, virtualAccountAmount: 'abc' })).toEqual({
+        virtualAccountAmount: 'virtualAccountAmount',
+      })
+      expect(codeOf(() => calculatePension({ ...baseInput, virtualAccountAmount: -1 }))).toBe(
+        'virtualAccountAmount'
+      )
     })
 
     test('指数化工资留空合法，填 0 报错而不是静默回退', () => {
@@ -320,6 +360,9 @@ describe('usePensionCalculator', () => {
       expect(isValidRule({ basePensionFactor: -0.01 })).toBe(false)
       expect(isValidRule({ transitionCoverage: 1.5 })).toBe(false)
       expect(isValidRule({ transitionBase: 'unknown' })).toBe(false)
+      expect(isValidRule({ virtualAccountDivisor: 0 })).toBe(false)
+      expect(isValidRule({ virtualAccountDivisor: -120 })).toBe(false)
+      expect(isValidRule({ virtualAccountDivisor: 120 })).toBe(true)
       expect(isValidRule({ distributionMonths: { 60: 0 } })).toBe(false)
       expect(isValidRule({ distributionMonths: { 60.5: 139 } })).toBe(false)
       expect(isValidRuleMeta({ updatedAt: '', outdated: false })).toBe(false)

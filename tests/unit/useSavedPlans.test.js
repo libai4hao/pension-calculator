@@ -72,6 +72,26 @@ describe('useSavedPlans', () => {
     expect(reloaded.savedPlans.value[0].input.region).toBe('shanghai')
   })
 
+  test('带虚账实记的方案可保存并重算通过，篡改虚账结果会被过滤', async () => {
+    const snapshot = makeSnapshot()
+    snapshot.virtualAccountAmount = 12000
+    snapshot.result.virtualAccountPension = 100
+    snapshot.result.total = 2769.42
+    snapshot.result.factors.virtualAccountDivisor = 120
+    const plans = createPlans({ lastCalculation: snapshot })
+    plans.savePlan()
+    await nextTick()
+
+    const stored = JSON.parse(window.localStorage.getItem(SAVED_PLANS_STORAGE_KEY))
+    expect(stored[0].input.virtualAccountAmount).toBe(12000)
+    expect(stored[0].result.virtualAccountPension).toBe(100)
+    expect(createPlans().savedPlans.value).toHaveLength(1)
+
+    stored[0].result.virtualAccountPension = 500
+    window.localStorage.setItem(SAVED_PLANS_STORAGE_KEY, JSON.stringify(stored))
+    expect(createPlans().savedPlans.value).toEqual([])
+  })
+
   test('过滤结果与输入不一致的本地存储方案', async () => {
     const plans = createPlans()
     plans.savePlan()

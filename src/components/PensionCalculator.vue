@@ -187,6 +187,33 @@
         </div>
       </div>
 
+      <div v-if="selectedRegion === 'shanghai'" class="form-row">
+        <div class="form-group">
+          <label for="virtualAccountAmount">{{ t('virtualAccountAmount') }}</label>
+          <p class="field-hint">{{ t('hints.virtualAccountAmount') }}</p>
+          <input
+            id="virtualAccountAmount"
+            v-model.number="form.virtualAccountAmount"
+            type="number"
+            min="0"
+            step="any"
+            :placeholder="t('virtualAccountPlaceholder')"
+            :aria-invalid="errors.virtualAccountAmount ? 'true' : undefined"
+            :aria-describedby="
+              errors.virtualAccountAmount ? 'virtualAccountAmountError' : undefined
+            "
+          />
+          <span
+            v-if="errors.virtualAccountAmount"
+            id="virtualAccountAmountError"
+            class="error"
+            role="alert"
+          >
+            {{ errorText('virtualAccountAmount') }}
+          </span>
+        </div>
+      </div>
+
       <div class="actions">
         <button type="submit" class="primary">{{ t('calculate') }}</button>
         <button type="button" @click="resetForm">{{ t('reset') }}</button>
@@ -251,6 +278,10 @@
           <li>
             <span>{{ t('transitionPension') }}</span>
             <span>{{ formatAmount(result.transitionPension) }} {{ t('yuan') }}</span>
+          </li>
+          <li v-if="lastCalculation && lastCalculation.region === 'shanghai'">
+            <span>{{ t('virtualAccountPension') }}</span>
+            <span>{{ formatAmount(result.virtualAccountPension) }} {{ t('yuan') }}</span>
           </li>
           <li>
             <span>{{ t('monthsUsed') }}</span>
@@ -416,6 +447,7 @@ const SNAPSHOT_KEYS = [
   'personalAccountBalance',
   'retirementAge',
   'transitionYears',
+  'virtualAccountAmount',
 ]
 
 const readFileText = (file) =>
@@ -555,6 +587,13 @@ export default {
       personalAccountBalance: Number(form.personalAccountBalance),
       retirementAge: Number(form.retirementAge),
       transitionYears: Number(form.transitionYears),
+      virtualAccountAmount:
+        selectedRegion.value !== 'shanghai' ||
+        form.virtualAccountAmount === '' ||
+        form.virtualAccountAmount === null ||
+        form.virtualAccountAmount === undefined
+          ? null
+          : Number(form.virtualAccountAmount),
     })
 
     const applyIndexedRatio = (event) => {
@@ -622,6 +661,10 @@ export default {
       versions.value = getVersions(selectedRegion.value)
       selectedVersion.value = versions.value[0] || ''
       indexedRatio.value = ''
+      if (selectedRegion.value !== 'shanghai') form.virtualAccountAmount = ''
+      if (errors.value.virtualAccountAmount) {
+        delete errors.value.virtualAccountAmount
+      }
       result.value = null
       lastCalculation.value = null
       isStale.value = false
@@ -653,6 +696,7 @@ export default {
         form.personalAccountBalance,
         form.retirementAge,
         form.transitionYears,
+        form.virtualAccountAmount,
         selectedRegion.value,
         selectedVersion.value,
       ],
@@ -711,6 +755,18 @@ export default {
             }
           ),
         },
+        ...(snapshot.region === 'shanghai' && Number(snapshot.virtualAccountAmount) > 0
+          ? [
+              {
+                key: 'virtualAccount',
+                text: t('formulas.virtualAccount', {
+                  amount: formatAmount(snapshot.virtualAccountAmount),
+                  months: factors.virtualAccountDivisor ?? 120,
+                  result: formatAmount(result.value.virtualAccountPension),
+                }),
+              },
+            ]
+          : []),
       ]
     })
 
@@ -735,6 +791,12 @@ export default {
       form.personalAccountBalance = plan.input.personalAccountBalance
       form.retirementAge = plan.input.retirementAge
       form.transitionYears = plan.input.transitionYears
+      form.virtualAccountAmount =
+        region === 'shanghai' &&
+        plan.input.virtualAccountAmount !== null &&
+        plan.input.virtualAccountAmount !== undefined
+          ? plan.input.virtualAccountAmount
+          : ''
       indexedRatio.value = ''
       handleCalculate()
     }
@@ -783,11 +845,21 @@ export default {
           ? 0
           : parseStrictNumber(payload.transitionYears)
       if (!Number.isFinite(transitionYears)) throw new Error('invalid transitionYears')
+      const virtualAccountAmount =
+        payload.virtualAccountAmount === undefined ||
+        payload.virtualAccountAmount === null ||
+        payload.virtualAccountAmount === ''
+          ? null
+          : parseStrictNumber(payload.virtualAccountAmount)
+      if (virtualAccountAmount !== null && !Number.isFinite(virtualAccountAmount)) {
+        throw new Error('invalid virtualAccountAmount')
+      }
 
       const fields = {
         ...requiredNumbers,
         indexedSalary,
         transitionYears,
+        virtualAccountAmount: region === 'shanghai' ? virtualAccountAmount : null,
       }
       if (Object.keys(validateInputs(fields)).length > 0) {
         throw new Error('invalid values')
@@ -807,6 +879,8 @@ export default {
       form.personalAccountBalance = fields.personalAccountBalance
       form.retirementAge = fields.retirementAge
       form.transitionYears = fields.transitionYears
+      form.virtualAccountAmount =
+        fields.virtualAccountAmount === null ? '' : fields.virtualAccountAmount
       indexedRatio.value = ''
       handleCalculate()
     }

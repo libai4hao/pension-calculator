@@ -16,10 +16,20 @@ const RESULT_NUMBER_KEYS = [
   'basePension',
   'personalPension',
   'transitionPension',
+  'virtualAccountPension',
   'months',
   'indexedSalary',
 ]
-const FACTOR_NUMBER_KEYS = ['basePensionFactor', 'transitionPensionFactor', 'transitionCoverage']
+const FACTOR_NUMBER_KEYS = [
+  'basePensionFactor',
+  'transitionPensionFactor',
+  'transitionCoverage',
+  'virtualAccountDivisor',
+]
+const normalizeResultNumber = (result, key) =>
+  key === 'virtualAccountPension' && result[key] === undefined ? 0 : result[key]
+const normalizeFactorNumber = (factors, key) =>
+  key === 'virtualAccountDivisor' && factors[key] === undefined ? 120 : factors[key]
 const RESULT_TOLERANCE = 0.005
 const FACTOR_TOLERANCE = 1e-9
 
@@ -37,13 +47,17 @@ const matchesStoredResult = (plan) => {
   }
   const { result } = plan
   if (
-    RESULT_NUMBER_KEYS.some((key) => Math.abs(result[key] - recalculated[key]) >= RESULT_TOLERANCE)
+    RESULT_NUMBER_KEYS.some(
+      (key) => Math.abs(normalizeResultNumber(result, key) - recalculated[key]) >= RESULT_TOLERANCE
+    )
   ) {
     return false
   }
   if (
     FACTOR_NUMBER_KEYS.some(
-      (key) => Math.abs(result.factors[key] - recalculated.factors[key]) >= FACTOR_TOLERANCE
+      (key) =>
+        Math.abs(normalizeFactorNumber(result.factors, key) - recalculated.factors[key]) >=
+        FACTOR_TOLERANCE
     )
   ) {
     return false
@@ -72,14 +86,34 @@ const isValidStoredPlan = (plan) => {
   ]
   if (numericInputKeys.some((key) => !isFiniteNumber(input[key]))) return false
   if (!(input.indexedSalary === null || isFiniteNumber(input.indexedSalary))) return false
-  if (Object.keys(validateInputs({ ...input })).length > 0) return false
+  if (!(
+    input.virtualAccountAmount === undefined ||
+    input.virtualAccountAmount === null ||
+    isFiniteNumber(input.virtualAccountAmount)
+  )) {
+    return false
+  }
+  if (
+    Object.keys(
+      validateInputs({
+        ...input,
+        virtualAccountAmount: input.virtualAccountAmount ?? null,
+      })
+    ).length > 0
+  ) {
+    return false
+  }
 
   const result = plan.result
   if (!result || typeof result !== 'object') return false
-  if (RESULT_NUMBER_KEYS.some((key) => !isFiniteNumber(result[key]))) return false
+  if (RESULT_NUMBER_KEYS.some((key) => !isFiniteNumber(normalizeResultNumber(result, key)))) {
+    return false
+  }
   const factors = result.factors
   if (!factors || typeof factors !== 'object') return false
-  if (FACTOR_NUMBER_KEYS.some((key) => !isFiniteNumber(factors[key]))) return false
+  if (FACTOR_NUMBER_KEYS.some((key) => !isFiniteNumber(normalizeFactorNumber(factors, key)))) {
+    return false
+  }
   if (!TRANSITION_BASES.includes(factors.transitionBase)) return false
 
   const range = plan.estimateRange
@@ -152,6 +186,7 @@ export function useSavedPlans({ t, regionLabel, formatAmount, result, lastCalcul
         personalAccountBalance: snapshot.personalAccountBalance,
         retirementAge: snapshot.retirementAge,
         transitionYears: snapshot.transitionYears,
+        virtualAccountAmount: snapshot.virtualAccountAmount ?? null,
       },
       result: {
         ...snapshot.result,
