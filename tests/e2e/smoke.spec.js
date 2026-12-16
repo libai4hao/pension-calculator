@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 
 const NARROW_WIDTHS = [320, 375, 414]
@@ -70,6 +71,16 @@ test('计算结果与导出按钮在浏览器内可用，且语言切换同步�
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe('pension-result.png')
   await expect(page.locator('.export-meta')).toBeVisible()
+
+  const pdfDownloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: '导出 PDF' }).click()
+  const pdfDownload = await pdfDownloadPromise
+  expect(pdfDownload.suggestedFilename()).toBe('pension-result.pdf')
+  const pdfPath = await pdfDownload.path()
+  const pdfBytes = fs.readFileSync(pdfPath)
+  expect(pdfBytes.subarray(0, 5).toString()).toBe('%PDF-')
+  // 文本化 PDF 不应包含整页截图图片对象
+  expect(pdfBytes.toString('latin1')).not.toContain('/Subtype /Image')
 
   await page.getByRole('button', { name: 'English' }).click()
   await expect(page.locator('h1')).toHaveText('Pension Estimator & Plan Comparison')

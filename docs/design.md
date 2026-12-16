@@ -10,7 +10,7 @@
 - 输出分项明细：基础养老金、个人账户养老金、过渡性养老金；上海另支持选填 1993–1997 年虚账实记总额并按 ÷120 单列“虚账实记养老金”
 - 字段填写说明、指数化工资快捷档次、结果公式代入过程、粗估参考区间、规则来源与过时提示
 - 最多保存 3 个本地方案并并排对比，支持载入、删除与 JSON 导入恢复
-- 结果可导出 JSON / PNG / PDF，PNG 与 PDF 依赖按需动态加载；导出物带生成时间、快照与免责声明
+- 结果可导出 JSON / PNG / PDF，导出依赖按需动态加载；PDF 使用嵌入 Noto Sans SC 子集字体的文本排版（可选中检索、按行自动分页），PNG 使用 html2canvas 截图；导出物带生成时间、快照与免责声明
 - 中英文双语，默认按浏览器语言并支持手动切换与本地记忆
 - 计算规则外置为 JSON，改系数不改代码
 - 可选的后端访问日志服务（Express + MongoDB）
@@ -32,6 +32,7 @@
 | 测试 | Vitest 5 + jsdom（单测）、Playwright（E2E / 窄屏布局） | Jest 27 | 单测直接复用 Vite 别名与 Vue 插件；E2E 用真实浏览器覆盖导出 chunk 与 320/375/414px 布局 |
 | Lint | ESLint 9 Flat Config（`eslint.config.mjs`）+ eslint-plugin-vue 10 + Prettier 3 | Vue CLI 内置 ESLint 7 | 去掉 Vue CLI 插件耦合，规则集中在一个 Flat Config |
 | 质量门禁 | GitHub Actions（`.github/workflows/ci.yml`） | 无 CI | push 到 `master` 与 PR 时运行 `verify`（安装依赖 + `bun run verify`）与 `e2e`（Chromium + `bun run test:e2e`）两个 job |
+| 导出 | jsPDF 3 + Noto Sans SC 子集字体（PDF 文本排版），html2canvas（PNG 截图） | html2canvas 截图后按页切片 | PDF 文字可选中检索且不会在行中断开；字体约 141 kB 随导出按需加载，离线可用 |
 | 组件组织 | 单页面 + App 壳与一个业务组件 | router + views + store 分层 | 只有一个计算页，分层只增加跳转成本 |
 | 计算逻辑 | `src/composables/usePensionCalculator.js` | 组件内 methods | 逻辑与视图分离，便于单测 |
 | 规则配置 | `src/data/rules.json`（地区 → 年份 → 系数） | `config/config.json` 多国家树 | 只服务国内省市，两层结构够用 |
@@ -142,8 +143,8 @@
 - 计算成功时保存「输入快照（含上海虚账实记金额，其他地区记 `null`）+ 规则版本 + 规则元信息 + 结果 + 粗估区间」到 `lastCalculation`，公式解释、JSON/PNG/PDF 导出只读取该快照
 - 任一表单字段或规则年份变化不再清空旧结果，而是与 `lastCalculation` 的快照比对：不一致时标记 `isStale`，结果显示「已过期」提示与「重新计算」按钮并禁用导出；改回原值可恢复，重新计算后生成新快照
 - 已过期状态下重新计算会覆盖旧快照；切换地区或重置表单则清空结果与快照
-- 导出前写入 `exportedAt`（按当前语言格式化），导出失败时清空 `exportedAt` 并提示错误：JSON 载荷包含输入快照、`result`、`estimateRange`、`ruleMeta`、`exportedAt`、`disclaimer`；PNG/PDF 等待 DOM 更新后截图，生成的图片中带生成时间行；导出按钮与方案区带 `data-html2canvas-ignore`
-- 方案保存在 `localStorage` 的 `pension-calculator.saved-plans.v1`，结构为 `{ id, name, input, result, estimateRange, ruleMeta, savedAt }`，最多 3 个；读取时校验地区/版本、完整输入字段（复用 `validateInputs()`，虚账实记可选）、结果数值与系数（含 `virtualAccountPension` 与 `virtualAccountDivisor`）、粗估区间与规则元信息（`src/utils/schema.js`），并用当前规则重算比对输入与结果，不一致或损坏的数据过滤；旧版本方案缺少虚账实记字段时按 0 与 120 兜底兼容；删除需二次确认；写入失败时静默降级为仅当前页面有效；方案区不参与 PNG/PDF 截图
+- 导出前写入 `exportedAt`（按当前语言格式化），导出失败时清空 `exportedAt` 并提示错误：JSON 载荷包含输入快照、`result`、`estimateRange`、`ruleMeta`、`exportedAt`、`disclaimer`；PNG 等待 DOM 更新后用 html2canvas 截图；PDF 等待 DOM 更新后按需加载 jsPDF、排版模块与字体，用 jsPDF 文本 API 排版（含合计、区间、分项、计算过程、规则依据、生成时间、页脚免责声明与页码，长内容按行/块自动分页）；导出按钮与方案区带 `data-html2canvas-ignore`（方案区不进入 PNG 截图，也不进入 PDF 文本内容）
+- 方案保存在 `localStorage` 的 `pension-calculator.saved-plans.v1`，结构为 `{ id, name, input, result, estimateRange, ruleMeta, savedAt }`，最多 3 个；读取时校验地区/版本、完整输入字段（复用 `validateInputs()`，虚账实记可选）、结果数值与系数（含 `virtualAccountPension` 与 `virtualAccountDivisor`）、粗估区间与规则元信息（`src/utils/schema.js`），并用当前规则重算比对输入与结果，不一致或损坏的数据过滤；旧版本方案缺少虚账实记字段时按 0 与 120 兜底兼容；删除需二次确认；写入失败时静默降级为仅当前页面有效；方案区不参与 PNG 截图
 - 语言偏好存 `pension-calculator.locale.v1`，只接受 `zh`/`en`，手动切换立即生效并同步 `<html lang>` 与 `document.title`
 - JSON 导入文件大小上限 256 KB（超限报 `errors.importTooLarge`），先归一化为候选输入并校验 `region`/`version` 存在、数值字段严格为有限数字、上海可选 `virtualAccountAmount`（旧导出缺省按空/0 处理，非上海归一化为空）、完整输入通过 `validateInputs()`，全部通过后一次性回填表单并自动重算；任何解析或校验失败统一报 `errors.importFailed` 且不修改现有表单，结束后清空 file input 以支持重复选择同一文件
 - 表单与术语提示均为本地计算；隐私提示明确数据只存本机浏览器，不上传服务器；表单继续使用 `novalidate`，所有输入统一由 `validateInputs()` 校验并展示本地化文案
@@ -151,11 +152,12 @@
 
 ## 7. 构建产物
 
-以下为 2026-12 迁移到 Vite 8.4.4 后的实测（未压缩，Vite 构建输出）：
+以下为 2026-12 升级依赖与 PDF 文本化后的实测（未压缩，Vite 构建输出）：
 
-- 首屏只加载 `dist/index.html` 引用的入口 `assets/index-*.js`（约 169 KiB）与 CSS（约 5.7 KiB），合计约 174 KiB，不含任何导出依赖；相比迁移前约 207 KiB 下降约 16%
-- `assets/html2canvas-*.js`（约 195 KiB）在点击「导出图片 / PDF」时通过动态 `import()` 按需加载
-- `assets/jspdf.es.min-*.js`（约 332 KiB）连同依赖 `purify-*.js`（约 20 KiB）与 `index.es-*.js`（约 147 KiB）只在点击「导出 PDF」时加载；首次导出连同共享 html2canvas 共约 693 KiB，若此前已导出过图片则新增约 499 KiB
+- 首屏只加载 `dist/index.html` 引用的入口 `assets/index-*.js`（约 185 kB）与 CSS（约 5.9 kB），合计约 191 kB，不含任何导出依赖
+- `assets/html2canvas-*.js`（约 199 kB）只在点击「导出图片」时通过动态 `import()` 按需加载
+- 点击「导出 PDF」时按需加载 `assets/jspdf.es.min-*.js`（约 400 kB，含依赖 `purify.es-*.js` 约 30 kB、`index.es-*.js` 约 150 kB）、排版模块 `assets/pensionPdf-*.js`（约 3.9 kB）与字体 `assets/NotoSansSC-Subset-*.ttf`（约 141 kB）；PDF 导出不加载 html2canvas
+- PDF 字体子集 `src/assets/fonts/NotoSansSC-Subset.ttf` 来源于 OFL 许可的 Noto Sans SC（Google Fonts 可变字体 400 字重），只保留 `src/locales/{zh,en}.json` 当前字符、ASCII 与常用标点；新增或修改界面文案后若 PDF 出现缺字，需用 fonttools 重新实例化并生成子集，同时保留 `OFL.txt`
 - `dist/index.html` 只包含入口 module script 与样式链接，没有对导出 chunk 的 prefetch/preload，导出依赖不会随首屏预热
 - 浏览器目标由 `vite.config.mjs` 的 `build.target: 'es2020'` 固定，不再维护 `browserslist` / caniuse-lite
 - `bun run preview` 以 9081 端口预览构建产物；E2E 预览服务器使用 9082 端口，避免与本机开发服务冲突

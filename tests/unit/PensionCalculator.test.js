@@ -28,6 +28,40 @@ const createWrapper = (locale = 'zh') => {
 const findButton = (wrapper, text) =>
   wrapper.findAll('button').find((button) => button.text() === text)
 
+const createPdfMock = ({ charWidth = 5 } = {}) => {
+  let pageCount = 1
+  const pdf = {
+    internal: {
+      pageSize: {
+        getWidth: () => 595,
+        getHeight: () => 842,
+      },
+    },
+    addFileToVFS: vi.fn(),
+    addFont: vi.fn(),
+    setFont: vi.fn(),
+    setFontSize: vi.fn(),
+    setTextColor: vi.fn(),
+    setFillColor: vi.fn(),
+    setDrawColor: vi.fn(),
+    setLineWidth: vi.fn(),
+    rect: vi.fn(),
+    line: vi.fn(),
+    text: vi.fn(),
+    addPage: vi.fn(() => {
+      pageCount += 1
+    }),
+    setPage: vi.fn(),
+    getNumberOfPages: vi.fn(() => pageCount),
+    getTextWidth: vi.fn((value) => String(value).length * charWidth),
+    save: vi.fn(),
+  }
+  return pdf
+}
+
+const mockPdfFontFetch = () =>
+  vi.fn(async () => ({ ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }))
+
 describe('PensionCalculator.vue', () => {
   beforeEach(() => {
     window.localStorage.clear()
@@ -591,102 +625,78 @@ describe('PensionCalculator.vue', () => {
     }
   })
 
-  test('导出 PDF 调用 jsPDF 保存并保留生成时间', async () => {
+  test('导出 PDF 以文本方式生成、嵌入字体并保留生成时间', async () => {
     const wrapper = createWrapper()
     await wrapper.find('form').trigger('submit')
     html2canvas.mockReset()
     jsPDF.mockReset()
-    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    const pdfInstance = {
-      internal: {
-        pageSize: {
-          getWidth: () => 595,
-          getHeight: () => 842,
-        },
-      },
-      addImage: vi.fn(),
-      save: vi.fn(),
-    }
+    const pdfInstance = createPdfMock()
+    const originalFetch = globalThis.fetch
+    const fetchMock = mockPdfFontFetch()
+    globalThis.fetch = fetchMock
 
     try {
-      html2canvas.mockResolvedValueOnce({
-        toDataURL: vi.fn(() => 'data:image/png;base64,abc'),
-        width: 720,
-        height: 1000,
-      })
       jsPDF.mockImplementationOnce(function () {
         return pdfInstance
       })
 
       await findButton(wrapper, '导出 PDF').trigger('click')
-      await flushPromises()
+      await vi.waitFor(() => expect(pdfInstance.save).toHaveBeenCalledWith('pension-result.pdf'))
 
-      expect(jsPDF).toHaveBeenCalledTimes(1)
-      expect(pdfInstance.addImage).toHaveBeenCalledWith(
-        'data:image/png;base64,abc',
-        'PNG',
-        40,
-        40,
-        expect.any(Number),
-        expect.any(Number)
+      expect(html2canvas).not.toHaveBeenCalled()
+      expect(fetchMock).toHaveBeenCalled()
+      expect(jsPDF).toHaveBeenCalledWith({
+        orientation: 'portrait',
+        unit: 'pt',
+        format: 'a4',
+      })
+      expect(pdfInstance.addFileToVFS).toHaveBeenCalledWith(
+        'NotoSansSC-Subset.ttf',
+        expect.any(String)
       )
-      expect(pdfInstance.save).toHaveBeenCalledWith('pension-result.pdf')
+      expect(pdfInstance.addFont).toHaveBeenCalledWith(
+        'NotoSansSC-Subset.ttf',
+        'NotoSansSC',
+        'normal'
+      )
+      const drawnText = pdfInstance.text.mock.calls.map(([value]) => value)
+      expect(drawnText).toContain('计算结果')
+      expect(drawnText).toContain('3263.31 元')
+      expect(drawnText).toContain('基础养老金')
+      expect(drawnText).toContain('计算过程')
+      expect(drawnText).toContain('1 / 1')
       expect(wrapper.find('.export-meta').exists()).toBe(true)
     } finally {
-      clickSpy.mockRestore()
+      globalThis.fetch = originalFetch
     }
   })
 
-  test('导出 PDF 内容超过一页时按切片分页而不是整体缩小', async () => {
+  test('导出 PDF 内容较长时自动分页并写入页码', async () => {
     const wrapper = createWrapper()
     await wrapper.find('form').trigger('submit')
-    html2canvas.mockReset()
     jsPDF.mockReset()
-    const originalCreateElement = document.createElement.bind(document)
-    const createdCanvases = []
-    const createElementSpy = vi.spyOn(document, 'createElement').mockImplementation((tag) => {
-      if (tag !== 'canvas') return originalCreateElement(tag)
-      const fakeCanvas = {
-        width: 0,
-        height: 0,
-        getContext: vi.fn(() => ({ drawImage: vi.fn() })),
-        toDataURL: vi.fn(() => 'data:image/png;base64,slice'),
-      }
-      createdCanvases.push(fakeCanvas)
-      return fakeCanvas
-    })
-    const pdfInstance = {
-      internal: {
-        pageSize: {
-          getWidth: () => 595,
-          getHeight: () => 842,
-        },
-      },
-      addImage: vi.fn(),
-      addPage: vi.fn(),
-      save: vi.fn(),
-    }
+    const pdfInstance = createPdfMock({ charWidth: 80 })
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = mockPdfFontFetch()
 
     try {
-      html2canvas.mockResolvedValueOnce({
-        toDataURL: vi.fn(() => 'data:image/png;base64,abc'),
-        width: 720,
-        height: 2000,
-      })
       jsPDF.mockImplementationOnce(function () {
         return pdfInstance
       })
 
       await findButton(wrapper, '导出 PDF').trigger('click')
-      await flushPromises()
+      await vi.waitFor(() => expect(pdfInstance.save).toHaveBeenCalledWith('pension-result.pdf'))
 
-      expect(pdfInstance.addPage).toHaveBeenCalledTimes(1)
-      expect(pdfInstance.addImage).toHaveBeenCalledTimes(2)
-      expect(createdCanvases.map((canvas) => canvas.height)).toEqual([1065, 935])
-      expect(createdCanvases.every((canvas) => canvas.width === 720)).toBe(true)
-      expect(pdfInstance.save).toHaveBeenCalledWith('pension-result.pdf')
+      expect(pdfInstance.addPage).toHaveBeenCalled()
+      const pageCount = pdfInstance.getNumberOfPages()
+      expect(pageCount).toBeGreaterThan(1)
+      const pageLabels = pdfInstance.text.mock.calls
+        .map(([value]) => value)
+        .filter((value) => /^\d+ \/ \d+$/.test(value))
+      expect(pageLabels).toContain(`1 / ${pageCount}`)
+      expect(pageLabels).toContain(`${pageCount} / ${pageCount}`)
     } finally {
-      createElementSpy.mockRestore()
+      globalThis.fetch = originalFetch
     }
   })
 })

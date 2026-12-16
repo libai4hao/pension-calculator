@@ -1,4 +1,5 @@
 import { nextTick, ref } from 'vue'
+import pdfFontUrl from '@/assets/fonts/NotoSansSC-Subset.ttf?url'
 
 /**
  * 养老金结果导出：JSON / PNG / PDF。
@@ -12,6 +13,8 @@ export function usePensionExport({
   lastCalculation,
   isStale,
   messageOf,
+  regionLabel = (region) => region,
+  calculationSteps,
 }) {
   const exportedAt = ref('')
   const exporting = ref('')
@@ -63,7 +66,7 @@ export function usePensionExport({
     }
   }
 
-  /** PNG / PDF 共用：截图当前卡片，导出按钮与方案区不参与截图 */
+  /** PNG 导出：截图当前卡片，导出按钮与方案区不参与截图 */
   const capture = async () => {
     if (!rootRef.value) throw new Error('root element missing')
     // 按需加载，避免首屏把 html2canvas 打进来
@@ -88,6 +91,16 @@ export function usePensionExport({
     }
   }
 
+  const arrayBufferToBase64 = (buffer) => {
+    const bytes = new Uint8Array(buffer)
+    const chunkSize = 0x8000
+    let binary = ''
+    for (let index = 0; index < bytes.length; index += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize))
+    }
+    return btoa(binary)
+  }
+
   const exportPdf = async () => {
     if (!result.value || !lastCalculation.value || isStale.value || exporting.value) return
     exporting.value = 'pdf'
@@ -95,55 +108,23 @@ export function usePensionExport({
     exportedAt.value = formatTimestamp()
     try {
       await nextTick()
-      const canvas = await capture()
-      const { jsPDF } = await import('jspdf')
+      const [{ jsPDF }, { renderPensionPdf, PDF_FONT_NAME, PDF_FONT_FILE }] = await Promise.all([
+        import('jspdf'),
+        import('@/utils/pensionPdf'),
+      ])
+      const response = await fetch(pdfFontUrl)
+      if (!response.ok) throw new Error('pdf font unavailable')
+      const fontBase64 = arrayBufferToBase64(await response.arrayBuffer())
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' })
-      const pageWidth = pdf.internal.pageSize.getWidth()
-      const pageHeight = pdf.internal.pageSize.getHeight()
-      const margin = 40
-      const contentWidth = pageWidth - margin * 2
-      const contentHeight = pageHeight - margin * 2
-      const scale = contentWidth / canvas.width
-
-      if (canvas.height <= Math.floor(contentHeight / scale)) {
-        const ratio = Math.min(scale, contentHeight / canvas.height)
-        pdf.addImage(
-          canvas.toDataURL('image/png'),
-          'PNG',
-          margin,
-          margin,
-          canvas.width * ratio,
-          canvas.height * ratio
-        )
-      } else {
-        // 内容超过一页时按 A4 可用高度切片分页，避免整张图被压到字号过小
-        const sliceHeight = Math.floor(contentHeight / scale)
-        if (!Number.isFinite(sliceHeight) || sliceHeight < 1) {
-          throw new Error('invalid canvas size')
-        }
-        let offset = 0
-        let pageIndex = 0
-        while (offset < canvas.height) {
-          if (pageIndex > 0) pdf.addPage()
-          const height = Math.min(sliceHeight, canvas.height - offset)
-          const slice = document.createElement('canvas')
-          slice.width = canvas.width
-          slice.height = height
-          const context = slice.getContext('2d')
-          if (!context) throw new Error('canvas context unavailable')
-          context.drawImage(canvas, 0, offset, canvas.width, height, 0, 0, canvas.width, height)
-          pdf.addImage(
-            slice.toDataURL('image/png'),
-            'PNG',
-            margin,
-            margin,
-            contentWidth,
-            height * scale
-          )
-          offset += height
-          pageIndex += 1
-        }
-      }
+      pdf.addFileToVFS(PDF_FONT_FILE, fontBase64)
+      pdf.addFont(PDF_FONT_FILE, PDF_FONT_NAME, 'normal')
+      renderPensionPdf(pdf, {
+        snapshot: lastCalculation.value,
+        t,
+        regionLabel,
+        calculationSteps: calculationSteps ? calculationSteps.value : [],
+        exportedAt: exportedAt.value,
+      })
       pdf.save('pension-result.pdf')
     } catch {
       exportedAt.value = ''

@@ -521,6 +521,62 @@ export default {
 
     const formatPercent = (value) => `${+(Number(value) * 100).toFixed(4)}%`
 
+    const calculationSteps = computed(() => {
+      if (!result.value || !lastCalculation.value) return []
+      const snapshot = lastCalculation.value
+      const factors = result.value.factors || {}
+      return [
+        {
+          key: 'base',
+          text: t('formulas.base', {
+            average: formatAmount(snapshot.averageSalary),
+            indexed: formatAmount(result.value.indexedSalary),
+            years: snapshot.contributionYears,
+            factor: formatPercent(factors.basePensionFactor ?? 0.01),
+            amount: formatAmount(result.value.basePension),
+          }),
+        },
+        {
+          key: 'personal',
+          text: t('formulas.personal', {
+            balance: formatAmount(snapshot.personalAccountBalance),
+            months: result.value.months,
+            amount: formatAmount(result.value.personalPension),
+          }),
+        },
+        {
+          key: 'transition',
+          text: t(
+            factors.transitionBase === 'average'
+              ? 'formulas.transitionAverage'
+              : factors.transitionBase === 'averageAndIndexed'
+                ? 'formulas.transitionAverageAndIndexed'
+                : 'formulas.transition',
+            {
+              average: formatAmount(snapshot.averageSalary),
+              indexed: formatAmount(result.value.indexedSalary),
+              years: snapshot.transitionYears,
+              factor: formatPercent(factors.transitionPensionFactor ?? 0.01),
+              coverage: formatPercent(factors.transitionCoverage ?? 1),
+              amount: formatAmount(result.value.transitionPension),
+            }
+          ),
+        },
+        ...(snapshot.region === 'shanghai' && Number(snapshot.virtualAccountAmount) > 0
+          ? [
+              {
+                key: 'virtualAccount',
+                text: t('formulas.virtualAccount', {
+                  amount: formatAmount(snapshot.virtualAccountAmount),
+                  months: factors.virtualAccountDivisor ?? 120,
+                  result: formatAmount(result.value.virtualAccountPension),
+                }),
+              },
+            ]
+          : []),
+      ]
+    })
+
     const { exportedAt, exporting, exportError, exportJson, exportPng, exportPdf } =
       usePensionExport({
         t,
@@ -530,6 +586,8 @@ export default {
         lastCalculation,
         isStale,
         messageOf,
+        regionLabel,
+        calculationSteps,
       })
 
     const {
@@ -713,62 +771,6 @@ export default {
     )
 
     const currentRuleMeta = computed(() => getRuleMeta(selectedRegion.value, selectedVersion.value))
-
-    const calculationSteps = computed(() => {
-      if (!result.value || !lastCalculation.value) return []
-      const snapshot = lastCalculation.value
-      const factors = result.value.factors || {}
-      return [
-        {
-          key: 'base',
-          text: t('formulas.base', {
-            average: formatAmount(snapshot.averageSalary),
-            indexed: formatAmount(result.value.indexedSalary),
-            years: snapshot.contributionYears,
-            factor: formatPercent(factors.basePensionFactor ?? 0.01),
-            amount: formatAmount(result.value.basePension),
-          }),
-        },
-        {
-          key: 'personal',
-          text: t('formulas.personal', {
-            balance: formatAmount(snapshot.personalAccountBalance),
-            months: result.value.months,
-            amount: formatAmount(result.value.personalPension),
-          }),
-        },
-        {
-          key: 'transition',
-          text: t(
-            factors.transitionBase === 'average'
-              ? 'formulas.transitionAverage'
-              : factors.transitionBase === 'averageAndIndexed'
-                ? 'formulas.transitionAverageAndIndexed'
-                : 'formulas.transition',
-            {
-              average: formatAmount(snapshot.averageSalary),
-              indexed: formatAmount(result.value.indexedSalary),
-              years: snapshot.transitionYears,
-              factor: formatPercent(factors.transitionPensionFactor ?? 0.01),
-              coverage: formatPercent(factors.transitionCoverage ?? 1),
-              amount: formatAmount(result.value.transitionPension),
-            }
-          ),
-        },
-        ...(snapshot.region === 'shanghai' && Number(snapshot.virtualAccountAmount) > 0
-          ? [
-              {
-                key: 'virtualAccount',
-                text: t('formulas.virtualAccount', {
-                  amount: formatAmount(snapshot.virtualAccountAmount),
-                  months: factors.virtualAccountDivisor ?? 120,
-                  result: formatAmount(result.value.virtualAccountPension),
-                }),
-              },
-            ]
-          : []),
-      ]
-    })
 
     const loadPlan = (plan) => {
       confirmingDeleteId.value = ''
