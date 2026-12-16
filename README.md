@@ -1,6 +1,6 @@
 # pension-calculator
 
-按地区和规则年份估算每月养老金并对比方案的本地单页应用。Vue 3 + Vue CLI 5（Bun 1.4.5 管理依赖与脚本），计算规则外置为 JSON，构建产物可离线部署，表单与方案数据只保存在本机浏览器，不上传服务器。
+按地区和规则年份估算每月养老金并对比方案的本地单页应用。Vue 3 + Vite 8（Bun 1.4.5 管理依赖与脚本），计算规则外置为 JSON，构建产物可离线部署，表单与方案数据只保存在本机浏览器，不上传服务器。
 
 > 结果与参考区间仅用于粗略估算，不能作为实际待遇依据。真实待遇以社保经办机构核定为准。
 
@@ -13,7 +13,7 @@
 - 计发月数优先读规则配置，缺失的年龄回落到国标 40~70 岁表
 - 输入有上限保护：平均工资 (0, 10 亿]、指数化工资留空或 (0, 10 亿]、缴费年限/过渡年限 0~80、个人账户余额 0~1 万亿，过渡年限不能大于缴费年限，非数字或超限输入按字段报错；退休年龄须为 40~70 整数；缴费年限、个人账户余额与过渡年限留空按 0 参与计算
 - 表单关闭浏览器原生校验拦截，金额与年限支持任意小数步进，所有错误统一走本地化校验文案
-- 结果可导出为 JSON / PNG / PDF（PNG、PDF 依赖按需动态加载，首屏约 207 KiB，不含导出依赖）；导出只使用最近一次成功计算的输入快照，修改表单或规则年份后旧结果保留但标记「已过期」、禁用导出并可一键重算，修改回原值可恢复；导出失败时清空生成时间并提示
+- 结果可导出为 JSON / PNG / PDF（PNG、PDF 依赖按需动态加载，首屏约 174 KiB，不含导出依赖）；导出只使用最近一次成功计算的输入快照，修改表单或规则年份后旧结果保留但标记「已过期」、禁用导出并可一键重算，修改回原值可恢复；导出失败时清空生成时间并提示
 - 最多保存 3 个本地方案，刷新后仍保留，支持载入、二次确认删除与并排对比（含各方案相对第一个方案的差额）；方案存 `localStorage`，读取时校验完整字段并用当前规则重算比对结果，损坏或过期数据自动过滤，存储不可用时降级为仅当前页面有效
 - 支持导入本应用导出的 JSON 恢复参数并自动重算：文件上限 256 KB，先做全字段严格校验，非法文件不修改表单并统一提示导入失败
 - 中英文双语，支持页面按钮手动切换并记住选择（默认按浏览器语言），切换时同步 `<html lang>` 与页面标题
@@ -22,8 +22,9 @@
 
 ## 前置要求
 
-- Node.js >= 22（Vue CLI 构建与 Jest 由 Node 运行，已在 22.x 验证）
-- Bun >= 1.4.5（用于安装依赖和执行脚本；Vue CLI 构建与 Jest 仍由 Node 运行）
+- Node.js >= 22（Vite 构建与 Vitest 由 Node 运行，已在 22.x 验证）
+- Bun >= 1.4.5（用于安装依赖和执行脚本；Vite 构建与 Vitest 仍由 Node 运行）
+- Playwright E2E：CI 使用 Chromium；本地可设置 `PLAYWRIGHT_CHANNEL=chrome` 复用系统 Chrome
 - MongoDB 仅日志服务需要，不启动服务可不装
 
 ## 快速开始
@@ -40,21 +41,28 @@ bun run build       # 生产构建，产物在 dist/
 
 | 命令 | 说明 |
 | --- | --- |
-| `bun run serve` | 开发服务器，端口 9081 |
-| `bun run build` | 生产构建到 `dist/` |
+| `bun run serve` | Vite 开发服务器，端口 9081 |
+| `bun run build` | Vite 生产构建到 `dist/` |
+| `bun run preview` | 预览生产构建，端口 9081 |
 | `bun run lint` | ESLint 9 检查（Flat Config，`eslint.config.mjs`） |
 | `bun run format` | Prettier 格式化 `src`、`tests`、`server` 与根目录 JS/MJS |
 | `bun run format:check` | 只校验格式，不写文件，适合 CI |
-| `bun run test:unit` | Jest 单元测试 |
+| `bun run test:unit` | Vitest 单元测试（jsdom） |
+| `bun run test:unit:watch` | Vitest 监听模式 |
+| `bun run test:e2e` | Playwright 端到端与 320/375/414px 布局检查（需 Chromium 或 `PLAYWRIGHT_CHANNEL=chrome`） |
 | `bun run verify` | 依次跑格式校验、Lint、单测、构建 |
 | `bun run server` | 启动访问日志服务，默认 http://localhost:3000 |
 
-GitHub Actions CI（`.github/workflows/ci.yml`）在 push 到 `master` 与 pull request 时运行 `bun install --frozen-lockfile` 和 `bun run verify`。
+GitHub Actions CI（`.github/workflows/ci.yml`）在 push 到 `master` 与 pull request 时运行两个 job：`verify` 执行 `bun install --frozen-lockfile` 与 `bun run verify`；`e2e` 安装 Chromium 后执行 `bun run build` 与 `bun run test:e2e`。
 
 ## 目录
 
 ```
-public/index.html                      HTML 模板（lang、页面标题）
+index.html                             Vite HTML 入口（lang、页面标题）
+public/favicon.ico                     站点图标
+vite.config.mjs                        Vite 构建、路径别名与开发服务器配置
+vitest.config.mjs                      Vitest 单元测试配置（jsdom）
+playwright.config.mjs                  Playwright E2E 配置（预览端口 9082）
 src/
   components/PensionCalculator.vue     表单、结果解释、方案载入、JSON 导入
   composables/usePensionCalculator.js  唯一一份计算逻辑（含粗估区间）
@@ -66,7 +74,8 @@ src/
   data/ruleMeta.json                   规则更新时间与过时标记
   locales/{zh,en}.json                 文案
   main.js                              i18n 初始化与挂载
-tests/unit/                            计算逻辑、组件、接口、方案存储四类测试
+tests/unit/                            计算逻辑、组件、接口、方案存储四类单测（Vitest）
+tests/e2e/                             Playwright 冒烟、导出与 320/375/414px 窄屏检查
 server/                                访问日志接口（可选）
   app.js                               组装 Express（便于接口测试）
   index.js                             启动、Mongo 连接、优雅退出
@@ -74,7 +83,7 @@ server/                                访问日志接口（可选）
   routes/api.js                        POST /api/log
 docs/design.md                         需求边界、计算口径、规则扩展方式
 eslint.config.mjs                      ESLint 9 Flat Config
-.github/workflows/ci.yml               GitHub Actions CI（安装依赖 + verify）
+.github/workflows/ci.yml               GitHub Actions CI（verify + Playwright E2E）
 ```
 
 ## 计算口径
@@ -124,7 +133,7 @@ MONGO_URI=mongodb://127.0.0.1:27017/pension_calculator
 
 ## 开发约定
 
-- 格式化以 `.prettierrc` 为准（单引号、不加分号、行宽 100、LF），提交前跑 `bun run verify`
+- 格式化以 `.prettierrc` 为准（单引号、不加分号、行宽 100、LF），提交前跑 `bun run verify`；涉及布局或导出改动时再跑 `bun run test:e2e`
 - 计算逻辑只改 `src/composables/usePensionCalculator.js`，组件不重复实现公式与校验
 - 计算层只抛带 `code` 的错误，文案统一走 `locales/*.json` 的 `errors.<code>`，不在逻辑里写自然语言
 - 规则与文案要成对更新：`rules.json` 加地区，`locales/*.json` 同步加 `regions` 文案

@@ -7,8 +7,8 @@ import PensionCalculator from '@/components/PensionCalculator.vue'
 import zh from '@/locales/zh.json'
 import en from '@/locales/en.json'
 
-jest.mock('html2canvas', () => ({ __esModule: true, default: jest.fn() }))
-jest.mock('jspdf', () => ({ jsPDF: jest.fn() }))
+vi.mock('html2canvas', () => ({ __esModule: true, default: vi.fn() }))
+vi.mock('jspdf', () => ({ jsPDF: vi.fn() }))
 
 const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -227,7 +227,7 @@ describe('PensionCalculator.vue', () => {
     const wrapper = createWrapper()
     await wrapper.find('form').trigger('submit')
     const originalCreate = URL.createObjectURL
-    const createObjectURL = jest.fn(() => 'blob:pension')
+    const createObjectURL = vi.fn(() => 'blob:pension')
     URL.createObjectURL = createObjectURL
 
     try {
@@ -253,11 +253,11 @@ describe('PensionCalculator.vue', () => {
 
     const originalCreate = URL.createObjectURL
     const originalRevoke = URL.revokeObjectURL
-    const createObjectURL = jest.fn(() => 'blob:pension')
-    const revokeObjectURL = jest.fn()
+    const createObjectURL = vi.fn(() => 'blob:pension')
+    const revokeObjectURL = vi.fn()
     URL.createObjectURL = createObjectURL
     URL.revokeObjectURL = revokeObjectURL
-    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
 
     try {
       await findButton(wrapper, '导出 JSON').trigger('click')
@@ -451,7 +451,7 @@ describe('PensionCalculator.vue', () => {
   test('本地存储写入失败时方案仍可在当前页面使用', async () => {
     const wrapper = createWrapper()
     await wrapper.find('form').trigger('submit')
-    const setItemSpy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('quota exceeded')
     })
 
@@ -507,11 +507,11 @@ describe('PensionCalculator.vue', () => {
     const wrapper = createWrapper()
     await wrapper.find('form').trigger('submit')
     html2canvas.mockReset()
-    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
 
     try {
       html2canvas.mockResolvedValueOnce({
-        toDataURL: jest.fn(() => 'data:image/png;base64,abc'),
+        toDataURL: vi.fn(() => 'data:image/png;base64,abc'),
       })
       await findButton(wrapper, '导出图片').trigger('click')
       await flushPromises()
@@ -538,7 +538,7 @@ describe('PensionCalculator.vue', () => {
     await wrapper.find('form').trigger('submit')
     html2canvas.mockReset()
     jsPDF.mockReset()
-    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     const pdfInstance = {
       internal: {
         pageSize: {
@@ -546,17 +546,19 @@ describe('PensionCalculator.vue', () => {
           getHeight: () => 842,
         },
       },
-      addImage: jest.fn(),
-      save: jest.fn(),
+      addImage: vi.fn(),
+      save: vi.fn(),
     }
 
     try {
       html2canvas.mockResolvedValueOnce({
-        toDataURL: jest.fn(() => 'data:image/png;base64,abc'),
+        toDataURL: vi.fn(() => 'data:image/png;base64,abc'),
         width: 720,
         height: 1000,
       })
-      jsPDF.mockImplementationOnce(() => pdfInstance)
+      jsPDF.mockImplementationOnce(function () {
+        return pdfInstance
+      })
 
       await findButton(wrapper, '导出 PDF').trigger('click')
       await flushPromises()
@@ -584,13 +586,13 @@ describe('PensionCalculator.vue', () => {
     jsPDF.mockReset()
     const originalCreateElement = document.createElement.bind(document)
     const createdCanvases = []
-    const createElementSpy = jest.spyOn(document, 'createElement').mockImplementation((tag) => {
+    const createElementSpy = vi.spyOn(document, 'createElement').mockImplementation((tag) => {
       if (tag !== 'canvas') return originalCreateElement(tag)
       const fakeCanvas = {
         width: 0,
         height: 0,
-        getContext: jest.fn(() => ({ drawImage: jest.fn() })),
-        toDataURL: jest.fn(() => 'data:image/png;base64,slice'),
+        getContext: vi.fn(() => ({ drawImage: vi.fn() })),
+        toDataURL: vi.fn(() => 'data:image/png;base64,slice'),
       }
       createdCanvases.push(fakeCanvas)
       return fakeCanvas
@@ -602,18 +604,20 @@ describe('PensionCalculator.vue', () => {
           getHeight: () => 842,
         },
       },
-      addImage: jest.fn(),
-      addPage: jest.fn(),
-      save: jest.fn(),
+      addImage: vi.fn(),
+      addPage: vi.fn(),
+      save: vi.fn(),
     }
 
     try {
       html2canvas.mockResolvedValueOnce({
-        toDataURL: jest.fn(() => 'data:image/png;base64,abc'),
+        toDataURL: vi.fn(() => 'data:image/png;base64,abc'),
         width: 720,
         height: 2000,
       })
-      jsPDF.mockImplementationOnce(() => pdfInstance)
+      jsPDF.mockImplementationOnce(function () {
+        return pdfInstance
+      })
 
       await findButton(wrapper, '导出 PDF').trigger('click')
       await flushPromises()

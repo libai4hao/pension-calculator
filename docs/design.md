@@ -27,10 +27,11 @@
 
 | 项目 | 现用方案 | 草稿中的备选 | 取舍原因 |
 | --- | --- | --- | --- |
-| 构建 | Vue CLI 5 + webpack，Node.js >= 22 | Vite | 项目始于 Vue CLI 脚手架，迁移无收益；Node 基线升到 22 LTS |
-| 包管理与脚本 | Bun 1.4.5 + `bunfig.toml`（npmmirror 镜像） | Yarn 1.22 / npm | 安装与脚本更快；Vue CLI 构建与 Jest 仍由 Node 运行，不强制使用 Bun 运行时 |
-| Lint | ESLint 9 Flat Config（`eslint.config.mjs`）+ eslint-plugin-vue 10 + Prettier 3 | `vue-cli-service lint`（ESLint 7） | 去掉 Vue CLI 插件耦合，规则集中在一个 Flat Config |
-| 质量门禁 | GitHub Actions（`.github/workflows/ci.yml`） | 无 CI | push 到 `master` 与 PR 时运行 `bun install --frozen-lockfile` 和 `bun run verify` |
+| 构建 | Vite 8.4 + `@vitejs/plugin-vue`（`build.target: es2020`），Node.js >= 22 | Vue CLI 5 + webpack | 已从 Vue CLI 迁移：构建约 0.7s、首屏体积约 174 KiB（原约 207 KiB），开发与测试共用 Vite 转换链 |
+| 包管理与脚本 | Bun 1.4.5 + `bunfig.toml`（npmmirror 镜像） | Yarn 1.22 / npm | 安装与脚本更快；Vite 构建与 Vitest 仍由 Node 运行，不强制使用 Bun 运行时 |
+| 测试 | Vitest 5 + jsdom（单测）、Playwright（E2E / 窄屏布局） | Jest 27 | 单测直接复用 Vite 别名与 Vue 插件；E2E 用真实浏览器覆盖导出 chunk 与 320/375/414px 布局 |
+| Lint | ESLint 9 Flat Config（`eslint.config.mjs`）+ eslint-plugin-vue 10 + Prettier 3 | Vue CLI 内置 ESLint 7 | 去掉 Vue CLI 插件耦合，规则集中在一个 Flat Config |
+| 质量门禁 | GitHub Actions（`.github/workflows/ci.yml`） | 无 CI | push 到 `master` 与 PR 时运行 `verify`（安装依赖 + `bun run verify`）与 `e2e`（Chromium + `bun run test:e2e`）两个 job |
 | 组件组织 | 单页面 + App 壳与一个业务组件 | router + views + store 分层 | 只有一个计算页，分层只增加跳转成本 |
 | 计算逻辑 | `src/composables/usePensionCalculator.js` | 组件内 methods | 逻辑与视图分离，便于单测 |
 | 规则配置 | `src/data/rules.json`（地区 → 年份 → 系数） | `config/config.json` 多国家树 | 只服务国内省市，两层结构够用 |
@@ -141,17 +142,15 @@
 - 语言偏好存 `pension-calculator.locale.v1`，只接受 `zh`/`en`，手动切换立即生效并同步 `<html lang>` 与 `document.title`
 - JSON 导入文件大小上限 256 KB（超限报 `errors.importTooLarge`），先归一化为候选输入并校验 `region`/`version` 存在、数值字段严格为有限数字、完整输入通过 `validateInputs()`，全部通过后一次性回填表单并自动重算；任何解析或校验失败统一报 `errors.importFailed` 且不修改现有表单，结束后清空 file input 以支持重复选择同一文件
 - 表单与术语提示均为本地计算；隐私提示明确数据只存本机浏览器，不上传服务器；表单继续使用 `novalidate`，所有输入统一由 `validateInputs()` 校验并展示本地化文案
+- 结果区使用常驻的 `aria-live="polite"` 容器包裹条件渲染的结果卡片，保证结果从无到有时屏幕阅读器能捕获播报
 
 ## 7. 构建产物
 
-以下为 2026-12 实测（webpack 输出，未压缩）：
+以下为 2026-12 迁移到 Vite 8.4.4 后的实测（未压缩，Vite 构建输出）：
 
-- 首屏只加载 `chunk-vendors`（约 150 KiB）、`index`（约 52 KiB）与 CSS（约 5.8 KiB），合计约 207 KiB，不含任何导出依赖
-- `export-image` chunk（约 199 KiB）就是 html2canvas 本体，点击「导出图片/PDF」时才加载
-- `export-pdf` chunk（约 352 KiB，jspdf 本体与 fflate）连同其依赖 chunk `427`（raf、rgbcolor、core-js 补丁，约 144 KiB）与 `179`（DOMPurify，约 22 KiB）只在点击「导出 PDF」时加载；jspdf 内部还会再懒加载一次 html2canvas（复用 `export-image` chunk）
-- 点击「导出图片」实际下载约 199 KiB；点击「导出 PDF」专有部分约 518 KiB（`export-pdf` + `427` + `179`），首次导出连同共享 html2canvas 实际下载约 717 KiB，若此前已导出过图片则新增约 518 KiB
-- `dist/index.html` 里没有 prefetch/preload 链接，导出依赖不会随首屏预热
-- `vue.config.js` 把 `performance.maxAssetSize` 放宽到 400 KB：导出用第三方库是按需加载的能力，不属于首屏负担；入口包一旦变大，`maxEntrypointSize` 仍会告警
-- 浏览器目标由 `package.json` 的 `browserslist` 决定，调整后跑 `bunx update-browserslist-db@latest` 同步 caniuse-lite，否则每次构建都会提示数据过期
-- 结果区使用常驻的 `aria-live="polite"` 容器包裹条件渲染的结果卡片，保证结果从无到有时屏幕阅读器能捕获播报
-
+- 首屏只加载 `dist/index.html` 引用的入口 `assets/index-*.js`（约 169 KiB）与 CSS（约 5.7 KiB），合计约 174 KiB，不含任何导出依赖；相比迁移前约 207 KiB 下降约 16%
+- `assets/html2canvas-*.js`（约 195 KiB）在点击「导出图片 / PDF」时通过动态 `import()` 按需加载
+- `assets/jspdf.es.min-*.js`（约 332 KiB）连同依赖 `purify-*.js`（约 20 KiB）与 `index.es-*.js`（约 147 KiB）只在点击「导出 PDF」时加载；首次导出连同共享 html2canvas 共约 693 KiB，若此前已导出过图片则新增约 499 KiB
+- `dist/index.html` 只包含入口 module script 与样式链接，没有对导出 chunk 的 prefetch/preload，导出依赖不会随首屏预热
+- 浏览器目标由 `vite.config.mjs` 的 `build.target: 'es2020'` 固定，不再维护 `browserslist` / caniuse-lite
+- `bun run preview` 以 9081 端口预览构建产物；E2E 预览服务器使用 9082 端口，避免与本机开发服务冲突

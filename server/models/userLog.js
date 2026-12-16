@@ -6,4 +6,4 @@ const userLogSchema = new mongoose.Schema({
   accessTime: { type: Date, default: Date.now },
 })
 
-module.exports = mongoose.model('UserLog', userLogSchema)
+module.exports = mongoose.models.UserLog || mongoose.model('UserLog', userLogSchema)

@@ -349,22 +349,27 @@ describe('usePensionCalculator', () => {
       )
     })
 
-    test('规则系数被配大导致结果溢出时，兜底报错而不是返回 Infinity', () => {
-      jest.resetModules()
-      jest.doMock('@/data/rules.json', () => ({
-        shanghai: {
-          2023: {
-            basePensionFactor: 1e306,
-            transitionPensionFactor: 1e306,
-            transitionCoverage: 1,
+    test('规则系数被配大导致结果溢出时，兜底报错而不是返回 Infinity', async () => {
+      vi.resetModules()
+      vi.doMock('@/data/rules.json', () => ({
+        default: {
+          shanghai: {
+            2023: {
+              basePensionFactor: 1e306,
+              transitionPensionFactor: 1e306,
+              transitionCoverage: 1,
+            },
           },
         },
       }))
-      // 重新加载被测模块，让它读到上面的 mock 规则
-      const { calculatePension: calc } = require('@/composables/usePensionCalculator')
-      expect(codeOf(() => calc({ ...baseInput }))).toBe('calculationOverflow')
-      jest.dontMock('@/data/rules.json')
-      jest.resetModules()
+      try {
+        // 重新加载被测模块，让它读到上面的 mock 规则
+        const { calculatePension: calc } = await import('@/composables/usePensionCalculator')
+        expect(codeOf(() => calc({ ...baseInput }))).toBe('calculationOverflow')
+      } finally {
+        vi.doUnmock('@/data/rules.json')
+        vi.resetModules()
+      }
     })
 
     test('未配置的地区或年份返回 regionNotFound / versionNotFound', () => {
@@ -378,15 +383,18 @@ describe('usePensionCalculator', () => {
       expect(codeOf(() => getRules('shanghai', '2022'))).toBe('versionNotFound')
     })
 
-    test('规则配置不完整时兜底返回 invalidRule', () => {
-      jest.resetModules()
-      jest.doMock('@/data/rules.json', () => ({
-        shanghai: { 2023: { basePensionFactor: -1 } },
+    test('规则配置不完整时兜底返回 invalidRule', async () => {
+      vi.resetModules()
+      vi.doMock('@/data/rules.json', () => ({
+        default: { shanghai: { 2023: { basePensionFactor: -1 } } },
       }))
-      const { calculatePension: calc } = require('@/composables/usePensionCalculator')
-      expect(codeOf(() => calc({ ...baseInput }))).toBe('invalidRule')
-      jest.dontMock('@/data/rules.json')
-      jest.resetModules()
+      try {
+        const { calculatePension: calc } = await import('@/composables/usePensionCalculator')
+        expect(codeOf(() => calc({ ...baseInput }))).toBe('invalidRule')
+      } finally {
+        vi.doUnmock('@/data/rules.json')
+        vi.resetModules()
+      }
     })
 
     test('错误 message 与 code 一致，便于日志定位', () => {

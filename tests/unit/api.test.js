@@ -1,10 +1,10 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  */
-const request = require('supertest')
-const mongoose = require('mongoose')
-const createApp = require('../../server/app')
-const UserLog = require('../../server/models/userLog')
+import mongoose from 'mongoose'
+import request from 'supertest'
+import createApp from '../../server/app'
+import UserLog from '../../server/models/userLog'
 
 const app = createApp()
 
@@ -62,7 +62,7 @@ describe('访问日志服务', () => {
   test('Mongo 已连接时写入日志返回 201，region 去空白且忽略客户端传入的 ip', async () => {
     await withMongoConnected(async () => {
       const accessTime = new Date('2026-12-16T00:00:00.000Z')
-      const createSpy = jest.spyOn(UserLog, 'create').mockResolvedValue({
+      const createSpy = vi.spyOn(UserLog, 'create').mockResolvedValue({
         id: 'log-1',
         ip: '127.0.0.1',
         region: 'shanghai',
@@ -91,8 +91,8 @@ describe('访问日志服务', () => {
 
   test('Mongo 写入失败时返回 500 storage_error', async () => {
     await withMongoConnected(async () => {
-      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
-      const createSpy = jest.spyOn(UserLog, 'create').mockRejectedValue(new Error('boom'))
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const createSpy = vi.spyOn(UserLog, 'create').mockRejectedValue(new Error('boom'))
 
       try {
         const res = await request(app).post('/api/log').send({ region: 'shanghai' })
