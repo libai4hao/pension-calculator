@@ -1,8 +1,10 @@
 import {
   DEFAULT_INPUTS,
   calculatePension,
+  estimatePensionRange,
   getDistributionMonths,
   getRegions,
+  getRuleMeta,
   getRules,
   getVersions,
   validateInputs,
@@ -94,6 +96,31 @@ describe('usePensionCalculator', () => {
 
   test('规则里没有的年龄用国标表兜底', () => {
     expect(getDistributionMonths('shanghai', '2023', 63)).toBe(117)
+  })
+
+  test('结果携带用于解释公式的规则系数', () => {
+    const result = calculatePension(baseInput)
+
+    expect(result.factors).toEqual({
+      basePensionFactor: 0.01,
+      transitionPensionFactor: 0.01,
+      transitionCoverage: 1,
+    })
+  })
+
+  test('粗估参考区间按缴费年限 ±1 年、个人账户余额 ±10% 测算', () => {
+    const result = calculatePension(baseInput)
+    const range = estimatePensionRange(baseInput)
+
+    expect(range.low).toBeCloseTo(2597.48, 2)
+    expect(range.high).toBeCloseTo(2841.37, 2)
+    expect(range.low).toBeLessThan(result.total)
+    expect(range.high).toBeGreaterThan(result.total)
+  })
+
+  test('规则元信息标记 2023 规则可能过时，缺失时保守回落', () => {
+    expect(getRuleMeta('shanghai', '2023')).toEqual({ updatedAt: '2023-12', outdated: true })
+    expect(getRuleMeta('shanghai', '2099')).toEqual({ updatedAt: '2099', outdated: false })
   })
 
   test('退休年龄必须是 40~70 的整数', () => {

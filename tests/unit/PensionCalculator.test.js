@@ -18,7 +18,14 @@ const createWrapper = (locale = 'zh') => {
   })
 }
 
+const findButton = (wrapper, text) =>
+  wrapper.findAll('button').find((button) => button.text() === text)
+
 describe('PensionCalculator.vue', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+  })
+
   test('默认输入计算后展示三段式结果', async () => {
     const wrapper = createWrapper()
 
@@ -63,7 +70,7 @@ describe('PensionCalculator.vue', () => {
     await wrapper.find('form').trigger('submit')
     expect(wrapper.find('.result').exists()).toBe(true)
 
-    await wrapper.findAll('button')[1].trigger('click')
+    await findButton(wrapper, '重置').trigger('click')
 
     expect(wrapper.find('#averageSalary').element.value).toBe('8000')
     expect(wrapper.find('.result').exists()).toBe(false)
@@ -99,20 +106,65 @@ describe('PensionCalculator.vue', () => {
     expect(wrapper.text()).toContain('3771.84')
   })
 
-  test('计算后修改输入或规则年份会清空旧结果', async () => {
+  test('字段解释、缴费档次辅助填写与规则过时提示可见', async () => {
+    const wrapper = createWrapper()
+
+    expect(wrapper.findAll('.field-hint').length).toBeGreaterThanOrEqual(6)
+    expect(wrapper.text()).toContain('不知道指数化工资？按缴费档次快速填入')
+    expect(wrapper.text()).toContain('当前内置 2023 年简化规则')
+    expect(wrapper.text()).toContain('隐私提示')
+
+    await wrapper.find('#indexedRatio').setValue('1.5')
+    expect(wrapper.find('#indexedSalary').element.value).toBe('12000')
+    expect(wrapper.find('#indexedRatio').element.value).toBe('1.5')
+
+    await wrapper.find('#averageSalary').setValue(9000)
+    await nextTick()
+    expect(wrapper.find('#indexedRatio').element.value).toBe('')
+    await wrapper.find('#averageSalary').setValue(8000)
+
+    await wrapper.find('form').trigger('submit')
+    // 基础 (8000+12000)/2×30×1% = 3000；个人 863.31
+    expect(wrapper.text()).toContain('3863.31')
+  })
+
+  test('结果展示计算过程、粗估区间与计算依据假设', async () => {
+    const wrapper = createWrapper()
+    await wrapper.find('form').trigger('submit')
+
+    const text = wrapper.text()
+    expect(text).toContain('计算过程')
+    expect(text).toContain('基础养老金 = (8000.00 + 8000.00) ÷ 2 × 30 年 × 1% = 2400.00 元')
+    expect(text).toContain('个人账户养老金 = 120000.00 ÷ 139 个月 = 863.31 元')
+    expect(text).toContain('粗估参考区间')
+    expect(text).toContain('3096.98')
+    expect(text).toContain('3429.64')
+    expect(text).toContain('规则更新时间：2023-12')
+    expect(text).toContain('规则来源：项目内置简化规则')
+    expect(text).toContain('该规则年份可能已过时')
+  })
+
+  test('计算后修改输入或规则年份会标记结果过期、禁用导出，重新计算后恢复', async () => {
     const wrapper = createWrapper()
     await wrapper.find('form').trigger('submit')
     expect(wrapper.find('.result').exists()).toBe(true)
+    const exportButton = () => findButton(wrapper, '导出 JSON')
+    expect(exportButton().attributes('disabled')).toBeUndefined()
 
     await wrapper.find('#averageSalary').setValue(12000)
-    expect(wrapper.find('.result').exists()).toBe(false)
+    expect(wrapper.find('.result').exists()).toBe(true)
+    expect(wrapper.find('.stale-banner').exists()).toBe(true)
+    expect(exportButton().attributes('disabled')).toBeDefined()
 
     await wrapper.find('form').trigger('submit')
-    expect(wrapper.find('.result').exists()).toBe(true)
+    expect(wrapper.find('.stale-banner').exists()).toBe(false)
+    expect(exportButton().attributes('disabled')).toBeUndefined()
+    expect(wrapper.text()).toContain('4463.31')
 
     wrapper.vm.selectedVersion = '2022'
     await nextTick()
-    expect(wrapper.find('.result').exists()).toBe(false)
+    expect(wrapper.find('.stale-banner').exists()).toBe(true)
+    expect(exportButton().attributes('disabled')).toBeDefined()
   })
 
   test('导出 JSON 使用计算时的输入快照，并在下一轮事件循环释放 Object URL', async () => {
@@ -128,8 +180,7 @@ describe('PensionCalculator.vue', () => {
     const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
 
     try {
-      const exportButton = wrapper.findAll('button').find((b) => b.text() === '导出 JSON')
-      await exportButton.trigger('click')
+      await findButton(wrapper, '导出 JSON').trigger('click')
 
       expect(createObjectURL).toHaveBeenCalledTimes(1)
       // 同步释放会取消部分浏览器的下载，必须在下一轮事件循环再 revoke
@@ -146,6 +197,10 @@ describe('PensionCalculator.vue', () => {
       expect(payload.averageSalary).toBe(8000)
       expect(payload.version).toBe('2023')
       expect(payload.result.total).toBe(3263.31)
+      expect(payload.estimateRange).toEqual({ low: 3096.98, high: 3429.64 })
+      expect(payload.ruleMeta).toEqual({ updatedAt: '2023-12', outdated: true })
+      expect(typeof payload.exportedAt).toBe('string')
+      expect(payload.disclaimer).toContain('仅用于粗略估算')
 
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(revokeObjectURL).toHaveBeenCalledWith('blob:pension')
@@ -156,6 +211,105 @@ describe('PensionCalculator.vue', () => {
       if (originalRevoke) URL.revokeObjectURL = originalRevoke
       else delete URL.revokeObjectURL
     }
+  })
+
+  test('保存最多 3 个方案、本地持久化、并排对比、载入与删除', async () => {
+    const wrapper = createWrapper()
+    const saveButton = () => findButton(wrapper, '保存当前方案')
+    await wrapper.find('form').trigger('submit')
+    expect(saveButton().attributes('disabled')).toBeUndefined()
+
+    await saveButton().trigger('click')
+    const storedAfterFirst = JSON.parse(
+      window.localStorage.getItem('pension-calculator.saved-plans.v1')
+    )
+    expect(storedAfterFirst).toHaveLength(1)
+    expect(storedAfterFirst[0].result.total).toBe(3263.31)
+    expect(wrapper.text()).toContain('方案 1')
+
+    await wrapper.find('#averageSalary').setValue(12000)
+    await wrapper.find('form').trigger('submit')
+    await saveButton().trigger('click')
+
+    const tableText = wrapper.find('.compare-table').text()
+    expect(tableText).toContain('3263.31')
+    expect(tableText).toContain('4463.31')
+    expect(tableText).toContain('+1200.00 元')
+
+    await wrapper.find('#averageSalary').setValue(10000)
+    await wrapper.find('form').trigger('submit')
+    await saveButton().trigger('click')
+    expect(
+      JSON.parse(window.localStorage.getItem('pension-calculator.saved-plans.v1'))
+    ).toHaveLength(3)
+    expect(saveButton().attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('最多保存 3 个方案')
+
+    const plan2 = wrapper.findAll('.saved-item').find((item) => item.text().includes('方案 2'))
+    await findButton(plan2, '删除').trigger('click')
+    await nextTick()
+    expect(
+      JSON.parse(window.localStorage.getItem('pension-calculator.saved-plans.v1'))
+    ).toHaveLength(2)
+
+    await wrapper.find('#averageSalary').setValue(5000)
+    await wrapper.find('form').trigger('submit')
+    const plan1 = wrapper.findAll('.saved-item').find((item) => item.text().includes('方案 1'))
+    await findButton(plan1, '载入').trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('#averageSalary').element.value).toBe('8000')
+    expect(wrapper.text()).toContain('3263.31')
+    expect(wrapper.find('.stale-banner').exists()).toBe(false)
+  })
+
+  test('导入 JSON 可恢复参数并重新计算，非法文件给出错误提示', async () => {
+    const wrapper = createWrapper()
+    const payload = {
+      region: 'chongqing',
+      version: '2023',
+      averageSalary: 5000,
+      indexedSalary: null,
+      contributionYears: 25,
+      personalAccountBalance: 80000,
+      retirementAge: 55,
+      transitionYears: 5,
+    }
+    const file = new File([JSON.stringify(payload)], 'plan.json', { type: 'application/json' })
+    const inputTarget = { files: [file], value: 'plan.json' }
+    await wrapper.vm.handleImportJson({ target: inputTarget })
+    await nextTick()
+
+    expect(wrapper.find('#region').element.value).toBe('chongqing')
+    expect(wrapper.find('#averageSalary').element.value).toBe('5000')
+    expect(wrapper.find('#contributionYears').element.value).toBe('25')
+    expect(wrapper.find('#retirementAge').element.value).toBe('55')
+    expect(wrapper.find('#transitionYears').element.value).toBe('5')
+    expect(wrapper.text()).toContain('1970.59')
+    expect(inputTarget.value).toBe('')
+
+    const badFile = new File(['not json'], 'bad.json', { type: 'application/json' })
+    await wrapper.vm.handleImportJson({ target: { files: [badFile], value: 'bad.json' } })
+    expect(wrapper.text()).toContain('导入失败')
+  })
+
+  test('支持手动切换中英文并记住选择', async () => {
+    const wrapper = createWrapper('zh')
+    expect(wrapper.find('h1').text()).toBe('养老金估算与方案对比')
+
+    const englishButton = wrapper
+      .findAll('.lang-switch button')
+      .find((button) => button.text() === 'English')
+    await englishButton.trigger('click')
+
+    expect(wrapper.find('h1').text()).toBe('Pension Estimator & Plan Comparison')
+    expect(window.localStorage.getItem('pension-calculator.locale.v1')).toBe('en')
+
+    const zhButton = wrapper
+      .findAll('.lang-switch button')
+      .find((button) => button.text() === '中文')
+    await zhButton.trigger('click')
+    expect(wrapper.find('h1').text()).toBe('养老金估算与方案对比')
   })
 
   test('页面展示中英文估算免责声明', () => {

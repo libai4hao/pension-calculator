@@ -8,8 +8,10 @@
 
 - 按「地区 + 规则年份」估算退休后每月养老金，覆盖上海、重庆 2023 年规则
 - 输出三段式明细：基础养老金、个人账户养老金、过渡性养老金
-- 结果可导出 JSON / PNG / PDF，PNG 与 PDF 依赖按需动态加载
-- 中英文双语，按浏览器语言自动切换
+- 字段填写说明、指数化工资快捷档次、结果公式代入过程、粗估参考区间、规则来源与过时提示
+- 最多保存 3 个本地方案并并排对比，支持载入、删除与 JSON 导入恢复
+- 结果可导出 JSON / PNG / PDF，PNG 与 PDF 依赖按需动态加载；导出物带生成时间、快照与免责声明
+- 中英文双语，默认按浏览器语言并支持手动切换与本地记忆
 - 计算规则外置为 JSON，改系数不改代码
 - 可选的后端访问日志服务（Express + MongoDB）
 
@@ -47,6 +49,9 @@
 - `I` 留空时按缴费指数 1.0 处理，即 `I = A`
 - 各分项与合计均四舍五入保留 2 位小数
 - 系数全部取自 `rules.json`，缺省值为 `basePensionFactor = 0.01`、`transitionPensionFactor = 0.01`、`transitionCoverage = 1`
+- `calculatePension()` 返回 `{ total, basePension, personalPension, transitionPension, months, indexedSalary, factors: { basePensionFactor, transitionPensionFactor, transitionCoverage } }`，`factors` 供界面解释公式代入值
+- `estimatePensionRange(input)` 复用 `calculatePension()` 给出粗估参考区间：缴费年限分别减 1 / 加 1 年（夹在 0~80 且过渡年限同步不超过缴费年限）、个人账户余额分别乘 0.9 / 1.1（夹在 ±10% 后四舍五入并限制 ≤ 1 万亿）重算得到 `{ low, high }`；仅表达粗略敏感性，不是官方区间或置信区间
+- `getRuleMeta(region, version)` 读取 `src/data/ruleMeta.json`，返回 `{ updatedAt, outdated }`；缺失时回落为 `{ updatedAt: String(version ?? ''), outdated: false }`，界面据此展示规则更新时间、来源与过时提示
 - 计发月数优先读 `rules.distributionMonths[年龄]`，缺省回落到国标 40~70 岁计发月数表；年龄不在表中直接报错，不返回 NaN
 
 输入校验只有一份，放在 `validateInputs()` 里，组件与 `calculatePension()` 共用：
@@ -64,7 +69,7 @@
 
 `validateInputs()` 返回 `{ 字段名: 错误码 }`，错误码与字段同名；计算层遇到规则缺失等异常时抛 `Error` 并挂 `code`。文案统一在 `src/locales/*.json` 的 `errors.<code>` 下维护，逻辑层不出现自然语言，英文界面不会冒出中文报错。
 
-可用的错误码：`averageSalary`、`indexedSalary`、`contributionYears`、`personalAccountBalance`、`transitionYears`、`retirementAge`、`regionNotFound`、`versionNotFound`、`distributionMonths`、`calculationOverflow`、`exportFailed`、`unknown`。
+可用的错误码：`averageSalary`、`indexedSalary`、`contributionYears`、`personalAccountBalance`、`transitionYears`、`retirementAge`、`regionNotFound`、`versionNotFound`、`distributionMonths`、`calculationOverflow`、`exportFailed`、`importFailed`、`unknown`。
 
 ## 4. 规则配置
 
@@ -91,6 +96,8 @@
 | `transitionPensionFactor` | 否 | 过渡性养老金系数，默认 0.01 |
 | `transitionCoverage` | 否 | 过渡性养老金覆盖比例，默认 1 |
 | `distributionMonths` | 否 | 按年龄覆盖计发月数，缺的年龄用国标表 |
+
+`src/data/ruleMeta.json` 按 `地区 → 年份 → { updatedAt, outdated }` 记录规则元信息；新增或更新规则年份时应同步维护，否则界面只能显示保守回落值。当前两地 2023 规则均标记 `updatedAt: "2023-12"`、`outdated: true`，界面提示内置简化规则可能已过时。
 
 ### 新增地区
 
@@ -119,15 +126,20 @@
 
 ## 6. 导出与状态一致性
 
-- 计算成功时保存「输入快照 + 规则版本 + 结果」到 `lastCalculation`，JSON/PNG/PDF 导出只读取该快照
-- 任一表单字段或规则年份变化会清空旧结果与快照，用户需重新点击计算，避免界面/导出物出现新输入配旧结果
-- 表单使用 `novalidate`，关闭原生约束校验拦截，所有输入统一由 `validateInputs()` 校验并展示本地化文案
+- 计算成功时保存「输入快照 + 规则版本 + 规则元信息 + 结果 + 粗估区间」到 `lastCalculation`，公式解释、JSON/PNG/PDF 导出只读取该快照
+- 任一表单字段或规则年份变化不再清空旧结果，而是与 `lastCalculation` 的快照比对：不一致时标记 `isStale`，结果显示「已过期」提示与「重新计算」按钮并禁用导出；改回原值可恢复，重新计算后生成新快照
+- 已过期状态下重新计算会覆盖旧快照；切换地区或重置表单则清空结果与快照
+- 导出前写入 `exportedAt`（按当前语言格式化）：JSON 载荷包含 `result`、`estimateRange`、`ruleMeta`、`exportedAt`、`disclaimer`；PNG/PDF 等待 DOM 更新后截图，生成的图片中带生成时间行；导出按钮带 `data-html2canvas-ignore`
+- 方案保存在 `localStorage` 的 `pension-calculator.saved-plans.v1`，结构为 `{ id, name, input, result, estimateRange, ruleMeta, savedAt }`，最多 3 个；读取时校验数组与必要字段，存储不可用时静默降级；方案区不参与 PNG/PDF 截图
+- 语言偏好存 `pension-calculator.locale.v1`，只接受 `zh`/`en`，手动切换立即生效
+- JSON 导入读取文件文本并校验 `region`/`version` 存在、必填数字字段有限，通过后回填表单并自动重算；解析或校验失败统一报 `errors.importFailed`，结束后清空 file input 以支持重复选择同一文件
+- 表单与术语提示均为本地计算；隐私提示明确数据只存本机浏览器，不上传服务器；表单继续使用 `novalidate`，所有输入统一由 `validateInputs()` 校验并展示本地化文案
 
 ## 7. 构建产物
 
 以下为 2026-12 实测（webpack 输出，未压缩）：
 
-- 首屏只加载 `chunk-vendors`（约 150 KiB）、`index`（约 21 KiB）与 CSS（约 2 KiB），合计约 173 KiB，不含任何导出依赖
+- 首屏只加载 `chunk-vendors`（约 150 KiB）、`index`（约 42 KiB）与 CSS（约 5 KiB），合计约 198 KiB，不含任何导出依赖
 - `export-image` chunk（约 199 KiB）就是 html2canvas 本体，点击「导出图片/PDF」时才加载
 - `export-pdf` chunk（约 352 KiB，jspdf 本体与 fflate）连同其依赖 chunk `427`（raf、rgbcolor、core-js 补丁，约 144 KiB）与 `179`（DOMPurify，约 22 KiB）只在点击「导出 PDF」时加载；jspdf 内部还会再懒加载一次 html2canvas（复用 `export-image` chunk）
 - 点击「导出图片」实际下载约 199 KiB，点击「导出 PDF」实际下载约 518 KiB（含共享的 html2canvas）

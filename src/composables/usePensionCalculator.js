@@ -1,4 +1,5 @@
 import pensionRules from '@/data/rules.json'
+import pensionRuleMeta from '@/data/ruleMeta.json'
 
 /**
  * 国家统一的个人账户养老金计发月数表（40~70 岁）。
@@ -107,6 +108,13 @@ export function getRules(region, version) {
   if (!rules) fail('versionNotFound')
 
   return rules
+}
+
+/** 取规则元信息（更新时间、是否可能过时）；缺失时回落到仅含版本号的保守元信息 */
+export function getRuleMeta(region, version) {
+  const meta = pensionRuleMeta[region] && pensionRuleMeta[region][version]
+  if (meta && typeof meta === 'object') return meta
+  return { updatedAt: String(version ?? ''), outdated: false }
 }
 
 /** 取计发月数：优先用规则里的配置，其次用国标表 */
@@ -238,13 +246,13 @@ export function calculatePension(input = {}) {
 
   const months = getDistributionMonths(selectedRegion, selectedVersion, retirementAge)
 
-  const basePension = ((average + indexed) / 2) * years * toNumber(rules.basePensionFactor, 0.01)
+  const basePensionFactor = toNumber(rules.basePensionFactor, 0.01)
+  const transitionPensionFactor = toNumber(rules.transitionPensionFactor, 0.01)
+  const transitionCoverage = toNumber(rules.transitionCoverage, 1)
+
+  const basePension = ((average + indexed) / 2) * years * basePensionFactor
   const personalPension = balance / months
-  const transitionPension =
-    indexed *
-    transition *
-    toNumber(rules.transitionPensionFactor, 0.01) *
-    toNumber(rules.transitionCoverage, 1)
+  const transitionPension = indexed * transition * transitionPensionFactor * transitionCoverage
 
   const result = {
     total: round2(basePension + personalPension + transitionPension),
@@ -253,6 +261,11 @@ export function calculatePension(input = {}) {
     transitionPension: round2(transitionPension),
     months,
     indexedSalary: round2(indexed),
+    factors: {
+      basePensionFactor,
+      transitionPensionFactor,
+      transitionCoverage,
+    },
   }
 
   // 上限校验之后仍可能因相乘溢出（如规则系数被配大），兜底不产出 Infinity/NaN
@@ -267,4 +280,34 @@ export function calculatePension(input = {}) {
   }
 
   return result
+}
+
+/**
+ * 粗估参考区间：按缴费年限 ±1 年、个人账户余额 ±10% 浮动测算。
+ * 仅用于表达估算不确定性，不代表统计置信区间或官方核定范围。
+ */
+export function estimatePensionRange(input = {}) {
+  const data = input ?? {}
+  const baseYears = toNumber(data.contributionYears)
+  const baseBalance = toNumber(data.personalAccountBalance)
+  const baseTransition = toNumber(data.transitionYears)
+
+  const calc = (yearDelta, balanceFactor) => {
+    const contributionYears = Math.max(0, Math.min(LIMITS.contributionYears, baseYears + yearDelta))
+    const personalAccountBalance = Math.max(
+      0,
+      Math.min(LIMITS.personalAccountBalance, +(baseBalance * balanceFactor).toFixed(2))
+    )
+    return calculatePension({
+      ...data,
+      contributionYears,
+      transitionYears: Math.min(baseTransition, contributionYears),
+      personalAccountBalance,
+    }).total
+  }
+
+  return {
+    low: calc(-1, 0.9),
+    high: calc(1, 1.1),
+  }
 }
