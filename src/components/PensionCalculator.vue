@@ -354,7 +354,7 @@
 </template>
 
 <script>
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   DEFAULT_INPUTS,
@@ -367,12 +367,11 @@ import {
   getVersions,
   validateInputs,
 } from '@/composables/usePensionCalculator'
+import { usePensionExport } from '@/composables/usePensionExport'
+import { useSavedPlans } from '@/composables/useSavedPlans'
+import { readStorage, writeStorage } from '@/utils/storage'
 
-const STORAGE_KEYS = {
-  plans: 'pension-calculator.saved-plans.v1',
-  locale: 'pension-calculator.locale.v1',
-}
-const SAVED_PLAN_LIMIT = 3
+const LOCALE_STORAGE_KEY = 'pension-calculator.locale.v1'
 const SNAPSHOT_KEYS = [
   'region',
   'version',
@@ -384,112 +383,6 @@ const SNAPSHOT_KEYS = [
   'transitionYears',
 ]
 
-const readStorage = (key) => {
-  try {
-    return typeof window === 'undefined' ? null : window.localStorage.getItem(key)
-  } catch (error) {
-    return null
-  }
-}
-
-const writeStorage = (key, value) => {
-  try {
-    if (typeof window !== 'undefined') window.localStorage.setItem(key, value)
-  } catch (error) {
-    // 无痕模式或存储被禁用时静默降级为仅当前页面有效
-  }
-}
-
-const isValidStoredPlan = (plan) => {
-  if (!plan || typeof plan !== 'object') return false
-  if (typeof plan.id !== 'string' || !plan.id) return false
-  if (typeof plan.name !== 'string' || !plan.name) return false
-  if (typeof plan.savedAt !== 'string' || !plan.savedAt) return false
-  if (!plan.input || typeof plan.input !== 'object') return false
-
-  const input = plan.input
-  if (typeof input.region !== 'string' || !getRegions().includes(input.region)) return false
-  if (typeof input.version !== 'string' && typeof input.version !== 'number') return false
-  const version = String(input.version)
-  if (!getVersions(input.region).includes(version)) return false
-  const numericInputKeys = [
-    'averageSalary',
-    'contributionYears',
-    'personalAccountBalance',
-    'retirementAge',
-    'transitionYears',
-  ]
-  if (numericInputKeys.some((key) => !isFiniteNumber(input[key]))) return false
-  if (!(input.indexedSalary === null || isFiniteNumber(input.indexedSalary))) return false
-  if (Object.keys(validateInputs({ ...input })).length > 0) return false
-
-  const result = plan.result
-  if (!result || typeof result !== 'object') return false
-  const numericResultKeys = [
-    'total',
-    'basePension',
-    'personalPension',
-    'transitionPension',
-    'months',
-    'indexedSalary',
-  ]
-  if (numericResultKeys.some((key) => !isFiniteNumber(result[key]))) return false
-  const factors = result.factors
-  if (!factors || typeof factors !== 'object') return false
-  if (
-    !['basePensionFactor', 'transitionPensionFactor', 'transitionCoverage'].every((key) =>
-      isFiniteNumber(factors[key])
-    )
-  ) {
-    return false
-  }
-
-  const range = plan.estimateRange
-  if (
-    range !== null &&
-    (!range ||
-      typeof range !== 'object' ||
-      !isFiniteNumber(range.low) ||
-      !isFiniteNumber(range.high))
-  ) {
-    return false
-  }
-
-  const meta = plan.ruleMeta
-  if (
-    !meta ||
-    typeof meta !== 'object' ||
-    typeof meta.updatedAt !== 'string' ||
-    typeof meta.outdated !== 'boolean'
-  ) {
-    return false
-  }
-
-  return true
-}
-
-const loadSavedPlans = () => {
-  try {
-    const raw = readStorage(STORAGE_KEYS.plans)
-    if (!raw) return []
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter(isValidStoredPlan).slice(0, SAVED_PLAN_LIMIT)
-  } catch (error) {
-    return []
-  }
-}
-
-const nextPlanNumber = (plans) => {
-  const usedNumbers = plans
-    .map((plan) => {
-      const match = /(\d+)\s*$/.exec(plan.name || '')
-      return match ? Number(match[1]) : 0
-    })
-    .filter((value) => Number.isFinite(value))
-  return usedNumbers.length ? Math.max(...usedNumbers) + 1 : plans.length + 1
-}
-
 const readFileText = (file) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -497,8 +390,6 @@ const readFileText = (file) =>
     reader.onerror = () => reject(reader.error || new Error('read failed'))
     reader.readAsText(file)
   })
-
-const isFiniteNumber = (value) => typeof value === 'number' && Number.isFinite(value)
 
 const parseStrictNumber = (value) => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : NaN
@@ -514,7 +405,7 @@ export default {
   setup() {
     const { t, te, locale } = useI18n()
 
-    const savedLocale = readStorage(STORAGE_KEYS.locale)
+    const savedLocale = readStorage(LOCALE_STORAGE_KEY)
     if (savedLocale === 'zh' || savedLocale === 'en') locale.value = savedLocale
 
     const regions = getRegions()
@@ -542,16 +433,11 @@ export default {
     /** 本次成功计算对应的输入快照 + 结果，导出只读取它，避免与当前表单失配 */
     const lastCalculation = ref(null)
     const isStale = ref(false)
-    const exportedAt = ref('')
     const errors = ref({})
     const ruleError = ref('')
-    const exportError = ref('')
     const importError = ref('')
-    const exporting = ref('')
     const rootRef = ref(null)
     const importInputRef = ref(null)
-    const savedPlans = ref(loadSavedPlans())
-    const confirmingDeleteId = ref('')
 
     /** 文案缺失时回落到地区 key，避免下拉框显示成 regions.xxx */
     const regionLabel = (region) => (te(`regions.${region}`) ? t(`regions.${region}`) : region)
@@ -568,16 +454,42 @@ export default {
 
     const formatPercent = (value) => `${+(Number(value) * 100).toFixed(4)}%`
 
-    const formatTimestamp = () => {
-      const now = new Date()
-      const intlLocale = locale.value === 'en' ? 'en-US' : 'zh-CN'
-      return `${now.toLocaleDateString(intlLocale)} ${now.toLocaleTimeString(intlLocale)}`
-    }
+    const { exportedAt, exporting, exportError, exportJson, exportPng, exportPdf } =
+      usePensionExport({
+        t,
+        locale,
+        rootRef,
+        result,
+        lastCalculation,
+        isStale,
+        messageOf,
+      })
+
+    const {
+      savedPlans,
+      confirmingDeleteId,
+      SAVED_PLAN_LIMIT,
+      canSavePlan,
+      savePlan,
+      requestDeletePlan,
+      cancelDeletePlan,
+      deletePlan,
+      planSummary,
+      compareRows,
+      compareDelta,
+    } = useSavedPlans({
+      t,
+      regionLabel,
+      formatAmount,
+      result,
+      lastCalculation,
+      isStale,
+    })
 
     const setLocale = (next) => {
       if (next !== 'zh' && next !== 'en') return
       locale.value = next
-      writeStorage(STORAGE_KEYS.locale, next)
+      writeStorage(LOCALE_STORAGE_KEY, next)
     }
 
     // 切换语言时同步 <html lang> 与页面标题，避免屏幕阅读器/浏览器标签继续沿用旧语言
@@ -759,54 +671,6 @@ export default {
       ]
     })
 
-    const canSavePlan = computed(
-      () =>
-        Boolean(result.value && lastCalculation.value) &&
-        !isStale.value &&
-        savedPlans.value.length < SAVED_PLAN_LIMIT
-    )
-
-    const savePlan = () => {
-      if (!canSavePlan.value) return
-      const snapshot = lastCalculation.value
-      const number = nextPlanNumber(savedPlans.value)
-      const plan = {
-        id: `plan-${Date.now()}-${number}`,
-        name: `${t('planNamePrefix')} ${number}`,
-        input: {
-          region: snapshot.region,
-          version: snapshot.version,
-          averageSalary: snapshot.averageSalary,
-          indexedSalary: snapshot.indexedSalary,
-          contributionYears: snapshot.contributionYears,
-          personalAccountBalance: snapshot.personalAccountBalance,
-          retirementAge: snapshot.retirementAge,
-          transitionYears: snapshot.transitionYears,
-        },
-        result: {
-          ...snapshot.result,
-          factors: { ...(snapshot.result.factors || {}) },
-        },
-        estimateRange: snapshot.estimateRange ? { ...snapshot.estimateRange } : null,
-        ruleMeta: snapshot.ruleMeta ? { ...snapshot.ruleMeta } : null,
-        savedAt: new Date().toISOString(),
-      }
-      savedPlans.value = [...savedPlans.value, plan]
-    }
-
-    const requestDeletePlan = (id) => {
-      confirmingDeleteId.value = id
-    }
-
-    const cancelDeletePlan = () => {
-      confirmingDeleteId.value = ''
-    }
-
-    const deletePlan = (id) => {
-      savedPlans.value = savedPlans.value.filter((plan) => plan.id !== id)
-      if (confirmingDeleteId.value === id) confirmingDeleteId.value = ''
-    }
-
     const loadPlan = (plan) => {
       confirmingDeleteId.value = ''
       if (!plan || !plan.input) return
@@ -831,77 +695,6 @@ export default {
       indexedRatio.value = ''
       handleCalculate()
     }
-
-    const planSummary = (plan) =>
-      `${regionLabel(plan.input.region)} · ${plan.input.contributionYears}${t('unit.year')} · ${
-        plan.input.retirementAge
-      }${t('unit.age')} · ${formatAmount(plan.result.total)} ${t('yuan')}`
-
-    const compareRows = computed(() => {
-      const rows = [
-        {
-          key: 'region',
-          label: t('region'),
-          get: (plan) => regionLabel(plan.input.region),
-        },
-        {
-          key: 'version',
-          label: t('version'),
-          get: (plan) => plan.input.version,
-        },
-        {
-          key: 'averageSalary',
-          label: t('averageSalary'),
-          get: (plan) => formatAmount(plan.input.averageSalary),
-        },
-        {
-          key: 'indexedSalary',
-          label: t('indexedSalaryUsed'),
-          get: (plan) => formatAmount(plan.result.indexedSalary),
-        },
-        {
-          key: 'contributionYears',
-          label: t('workYears'),
-          get: (plan) => plan.input.contributionYears,
-        },
-        {
-          key: 'personalAccountBalance',
-          label: t('accountBalance'),
-          get: (plan) => formatAmount(plan.input.personalAccountBalance),
-        },
-        {
-          key: 'retirementAge',
-          label: t('retirementAge'),
-          get: (plan) => plan.input.retirementAge,
-        },
-        {
-          key: 'transitionYears',
-          label: t('transitionYears'),
-          get: (plan) => plan.input.transitionYears,
-        },
-        {
-          key: 'total',
-          label: t('resultTotal'),
-          get: (plan) => formatAmount(plan.result.total),
-        },
-      ]
-      return rows.map((row) => ({
-        key: row.key,
-        label: row.label,
-        values: savedPlans.value.map((plan) => row.get(plan)),
-      }))
-    })
-
-    const compareDelta = (plan, index) => {
-      if (index === 0 || !savedPlans.value[0]) return '—'
-      const delta = plan.result.total - savedPlans.value[0].result.total
-      const sign = delta > 0 ? '+' : ''
-      return `${sign}${delta.toFixed(2)} ${t('yuan')}`
-    }
-
-    watch(savedPlans, (plans) => writeStorage(STORAGE_KEYS.plans, JSON.stringify(plans)), {
-      deep: true,
-    })
 
     const triggerImport = () => {
       if (importInputRef.value) importInputRef.value.click()
@@ -988,101 +781,6 @@ export default {
         importError.value = messageOf('importFailed')
       } finally {
         if (input) input.value = ''
-      }
-    }
-
-    const exportPayload = () => ({
-      ...lastCalculation.value,
-      result: {
-        ...lastCalculation.value.result,
-        factors: { ...(lastCalculation.value.result.factors || {}) },
-      },
-      estimateRange: lastCalculation.value.estimateRange
-        ? { ...lastCalculation.value.estimateRange }
-        : null,
-      ruleMeta: { ...lastCalculation.value.ruleMeta },
-      exportedAt: exportedAt.value,
-      disclaimer: t('disclaimer'),
-    })
-
-    const download = (url, filename) => {
-      const link = document.createElement('a')
-      link.href = url
-      link.download = filename
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-    }
-
-    const exportJson = () => {
-      if (!result.value || !lastCalculation.value || isStale.value || exporting.value) return
-      exportError.value = ''
-      exportedAt.value = formatTimestamp()
-      try {
-        const blob = new Blob([JSON.stringify(exportPayload(), null, 2)], {
-          type: 'application/json',
-        })
-        const url = URL.createObjectURL(blob)
-        download(url, 'pension-result.json')
-        setTimeout(() => URL.revokeObjectURL(url), 0)
-      } catch (error) {
-        exportedAt.value = ''
-        exportError.value = messageOf('exportFailed')
-      }
-    }
-
-    /** PNG / PDF 共用：截图当前卡片，导出按钮本身不参与截图 */
-    const capture = async () => {
-      if (!rootRef.value) throw new Error('root element missing')
-      // 按需加载，避免首屏把 html2canvas 打进来；chunk 名固定，便于在 dist 里辨认
-      const { default: html2canvas } = await import(
-        /* webpackChunkName: "export-image" */ 'html2canvas'
-      )
-      return html2canvas(rootRef.value)
-    }
-
-    const exportPng = async () => {
-      if (!result.value || !lastCalculation.value || isStale.value || exporting.value) return
-      exporting.value = 'png'
-      exportError.value = ''
-      exportedAt.value = formatTimestamp()
-      try {
-        await nextTick()
-        const canvas = await capture()
-        download(canvas.toDataURL('image/png'), 'pension-result.png')
-      } catch (error) {
-        exportedAt.value = ''
-        exportError.value = messageOf('exportFailed')
-      } finally {
-        exporting.value = ''
-      }
-    }
-
-    const exportPdf = async () => {
-      if (!result.value || !lastCalculation.value || isStale.value || exporting.value) return
-      exporting.value = 'pdf'
-      exportError.value = ''
-      exportedAt.value = formatTimestamp()
-      try {
-        await nextTick()
-        const canvas = await capture()
-        const { jsPDF } = await import(/* webpackChunkName: "export-pdf" */ 'jspdf')
-        const imageData = canvas.toDataURL('image/png')
-        const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' })
-        const pageWidth = pdf.internal.pageSize.getWidth()
-        const pageHeight = pdf.internal.pageSize.getHeight()
-        const margin = 40
-        const ratio = Math.min(
-          (pageWidth - margin * 2) / canvas.width,
-          (pageHeight - margin * 2) / canvas.height
-        )
-        pdf.addImage(imageData, 'PNG', margin, margin, canvas.width * ratio, canvas.height * ratio)
-        pdf.save('pension-result.pdf')
-      } catch (error) {
-        exportedAt.value = ''
-        exportError.value = messageOf('exportFailed')
-      } finally {
-        exporting.value = ''
       }
     }
 

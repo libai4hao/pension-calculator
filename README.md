@@ -52,8 +52,11 @@ yarn build          # 生产构建，产物在 dist/
 ```
 public/index.html                      HTML 模板（lang、页面标题）
 src/
-  components/PensionCalculator.vue     表单、结果解释、方案保存对比、导入导出
+  components/PensionCalculator.vue     表单、结果解释、方案载入、JSON 导入
   composables/usePensionCalculator.js  唯一一份计算逻辑（含粗估区间）
+  composables/usePensionExport.js      JSON / PNG / PDF 导出与截图
+  composables/useSavedPlans.js         方案校验、本地持久化与对比
+  utils/storage.js                     localStorage 安全读写（失败静默降级）
   data/rules.json                      地区 / 年份维度的规则配置
   data/ruleMeta.json                   规则更新时间与过时标记
   locales/{zh,en}.json                 文案

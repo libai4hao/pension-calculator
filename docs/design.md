@@ -31,7 +31,7 @@
 | 组件组织 | 单页面 + App 壳与一个业务组件 | router + views + store 分层 | 只有一个计算页，分层只增加跳转成本 |
 | 计算逻辑 | `src/composables/usePensionCalculator.js` | 组件内 methods | 逻辑与视图分离，便于单测 |
 | 规则配置 | `src/data/rules.json`（地区 → 年份 → 系数） | `config/config.json` 多国家树 | 只服务国内省市，两层结构够用 |
-| 状态管理 | 组件内 `reactive` 表单 + `ref` | Vuex | 无跨页共享状态 |
+| 状态管理 | 组件内 `reactive` 表单 + `ref`，导出与方案拆成独立 composable | Vuex | 无跨页共享状态，composable 只承载可复用逻辑 |
 | 定位 | 用户手选地区 | ipinfo.io 自动定位 | 避免外部依赖与隐私问题，且地区本就影响测算结果，应由用户确认 |
 | 统计 | 仅后端预留日志接口 | Chart.js 统计页 | 无运营需求，前端也未接入 |
 
