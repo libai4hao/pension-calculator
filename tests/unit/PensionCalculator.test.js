@@ -1,9 +1,16 @@
 import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
+import html2canvas from 'html2canvas'
+import { jsPDF } from 'jspdf'
 import PensionCalculator from '@/components/PensionCalculator.vue'
 import zh from '@/locales/zh.json'
 import en from '@/locales/en.json'
+
+jest.mock('html2canvas', () => ({ __esModule: true, default: jest.fn() }))
+jest.mock('jspdf', () => ({ jsPDF: jest.fn() }))
+
+const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 const createWrapper = (locale = 'zh') => {
   const i18n = createI18n({
@@ -128,6 +135,16 @@ describe('PensionCalculator.vue', () => {
     expect(wrapper.text()).toContain('3863.31')
   })
 
+  test('平均工资为 0 时选择缴费档次不填入，并回到占位项', async () => {
+    const wrapper = createWrapper()
+    await wrapper.find('#averageSalary').setValue(0)
+    await wrapper.find('#indexedRatio').setValue('1.5')
+
+    expect(wrapper.find('#indexedSalary').element.value).toBe('')
+    expect(wrapper.find('#indexedRatio').element.value).toBe('')
+    expect(wrapper.text()).toContain('请输入 0 ~ 10 亿之间的平均工资')
+  })
+
   test('结果展示计算过程、粗估区间与计算依据假设', async () => {
     const wrapper = createWrapper()
     await wrapper.find('form').trigger('submit')
@@ -142,6 +159,8 @@ describe('PensionCalculator.vue', () => {
     expect(text).toContain('规则更新时间：2023-12')
     expect(text).toContain('规则来源：项目内置简化规则')
     expect(text).toContain('该规则年份可能已过时')
+    expect(wrapper.find('.breakdown').text()).toContain('退休年龄')
+    expect(wrapper.find('.breakdown').text()).toContain('60 岁')
   })
 
   test('计算后修改输入或规则年份会标记结果过期、禁用导出，重新计算后恢复', async () => {
@@ -165,6 +184,30 @@ describe('PensionCalculator.vue', () => {
     await nextTick()
     expect(wrapper.find('.stale-banner').exists()).toBe(true)
     expect(exportButton().attributes('disabled')).toBeDefined()
+  })
+
+  test('过期后改回原值恢复可导出，过期时直接调用导出被拦截', async () => {
+    const wrapper = createWrapper()
+    await wrapper.find('form').trigger('submit')
+    const originalCreate = URL.createObjectURL
+    const createObjectURL = jest.fn(() => 'blob:pension')
+    URL.createObjectURL = createObjectURL
+
+    try {
+      await wrapper.find('#averageSalary').setValue(12000)
+      expect(wrapper.find('.stale-banner').exists()).toBe(true)
+      wrapper.vm.exportJson()
+      expect(createObjectURL).not.toHaveBeenCalled()
+      expect(wrapper.find('.export-meta').exists()).toBe(false)
+
+      await wrapper.find('#averageSalary').setValue(8000)
+      await nextTick()
+      expect(wrapper.find('.stale-banner').exists()).toBe(false)
+      expect(findButton(wrapper, '导出 JSON').attributes('disabled')).toBeUndefined()
+    } finally {
+      if (originalCreate) URL.createObjectURL = originalCreate
+      else delete URL.createObjectURL
+    }
   })
 
   test('导出 JSON 使用计算时的输入快照，并在下一轮事件循环释放 Object URL', async () => {
@@ -247,6 +290,11 @@ describe('PensionCalculator.vue', () => {
 
     const plan2 = wrapper.findAll('.saved-item').find((item) => item.text().includes('方案 2'))
     await findButton(plan2, '删除').trigger('click')
+    // 删除需要二次确认，未确认前方案仍保留
+    expect(
+      JSON.parse(window.localStorage.getItem('pension-calculator.saved-plans.v1'))
+    ).toHaveLength(3)
+    await findButton(plan2, '确认删除').trigger('click')
     await nextTick()
     expect(
       JSON.parse(window.localStorage.getItem('pension-calculator.saved-plans.v1'))
@@ -263,7 +311,7 @@ describe('PensionCalculator.vue', () => {
     expect(wrapper.find('.stale-banner').exists()).toBe(false)
   })
 
-  test('导入 JSON 可恢复参数并重新计算，非法文件给出错误提示', async () => {
+  test('导入 JSON 可恢复参数并重新计算，非法文件不改表单并给出错误提示', async () => {
     const wrapper = createWrapper()
     const payload = {
       region: 'chongqing',
@@ -288,14 +336,88 @@ describe('PensionCalculator.vue', () => {
     expect(wrapper.text()).toContain('1970.59')
     expect(inputTarget.value).toBe('')
 
+    const badCases = [
+      { ...payload, averageSalary: null },
+      { ...payload, averageSalary: '' },
+      { ...payload, averageSalary: 0 },
+      { ...payload, retirementAge: 60.5 },
+      { ...payload, transitionYears: 'abc' },
+      { ...payload, indexedSalary: 'abc' },
+      { ...payload, region: 'beijing' },
+      { ...payload, version: '2022' },
+    ]
+    for (const badCase of badCases) {
+      const badJsonFile = new File([JSON.stringify(badCase)], 'bad.json', {
+        type: 'application/json',
+      })
+      await wrapper.vm.handleImportJson({
+        target: { files: [badJsonFile], value: 'bad.json' },
+      })
+      await nextTick()
+      expect(wrapper.text()).toContain('导入失败')
+      // 非法导入不改动当前有效表单和结果
+      expect(wrapper.find('#region').element.value).toBe('chongqing')
+      expect(wrapper.find('#averageSalary').element.value).toBe('5000')
+      expect(wrapper.find('.result').exists()).toBe(true)
+    }
+
     const badFile = new File(['not json'], 'bad.json', { type: 'application/json' })
     await wrapper.vm.handleImportJson({ target: { files: [badFile], value: 'bad.json' } })
     expect(wrapper.text()).toContain('导入失败')
   })
 
-  test('支持手动切换中英文并记住选择', async () => {
+  test('损坏的本地存储方案被过滤，保留有效方案且不显示 NaN 或 undefined', async () => {
+    const first = createWrapper()
+    await first.find('form').trigger('submit')
+    await findButton(first, '保存当前方案').trigger('click')
+    await nextTick()
+    const stored = JSON.parse(window.localStorage.getItem('pension-calculator.saved-plans.v1'))
+    const brokenPlans = [
+      { id: 'bad1', name: '坏方案', input: { region: 'shanghai' }, result: { total: 1 } },
+      {
+        ...stored[0],
+        id: 'bad2',
+        name: '缺结果字段',
+        result: { total: 1 },
+      },
+    ]
+    window.localStorage.setItem(
+      'pension-calculator.saved-plans.v1',
+      JSON.stringify([...stored, ...brokenPlans])
+    )
+
+    const second = createWrapper()
+    expect(second.findAll('.saved-item')).toHaveLength(1)
+    expect(second.text()).toContain('方案 1')
+    expect(second.text()).not.toContain('NaN')
+    expect(second.text()).not.toContain('undefined')
+  })
+
+  test('本地存储写入失败时方案仍可在当前页面使用', async () => {
+    const wrapper = createWrapper()
+    await wrapper.find('form').trigger('submit')
+    const setItemSpy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota exceeded')
+    })
+
+    try {
+      await findButton(wrapper, '保存当前方案').trigger('click')
+      await nextTick()
+      expect(wrapper.findAll('.saved-item')).toHaveLength(1)
+    } finally {
+      setItemSpy.mockRestore()
+    }
+  })
+
+  test('支持手动切换中英文、同步页面语言与标题并记住选择', async () => {
+    document.documentElement.lang = 'zh-CN'
+    document.title = ''
     const wrapper = createWrapper('zh')
     expect(wrapper.find('h1').text()).toBe('养老金估算与方案对比')
+    expect(wrapper.find('.lang-switch').attributes('aria-label')).toBe('语言')
+    expect(document.documentElement.lang).toBe('zh-CN')
+    expect(document.title).toBe('养老金估算与方案对比')
+    expect(wrapper.findAll('.lang-switch button')[0].attributes('aria-pressed')).toBe('true')
 
     const englishButton = wrapper
       .findAll('.lang-switch button')
@@ -304,16 +426,99 @@ describe('PensionCalculator.vue', () => {
 
     expect(wrapper.find('h1').text()).toBe('Pension Estimator & Plan Comparison')
     expect(window.localStorage.getItem('pension-calculator.locale.v1')).toBe('en')
+    expect(document.documentElement.lang).toBe('en')
+    expect(document.title).toBe('Pension Estimator & Plan Comparison')
+    expect(englishButton.attributes('aria-pressed')).toBe('true')
 
     const zhButton = wrapper
       .findAll('.lang-switch button')
       .find((button) => button.text() === '中文')
     await zhButton.trigger('click')
     expect(wrapper.find('h1').text()).toBe('养老金估算与方案对比')
+    expect(document.documentElement.lang).toBe('zh-CN')
+
+    window.localStorage.setItem('pension-calculator.locale.v1', 'en')
+    const remounted = createWrapper('zh')
+    expect(remounted.find('h1').text()).toBe('Pension Estimator & Plan Comparison')
+    expect(document.documentElement.lang).toBe('en')
   })
 
   test('页面展示中英文估算免责声明', () => {
     expect(createWrapper().text()).toContain('结果仅用于粗略估算')
     expect(createWrapper('en').text()).toContain('Results are for rough estimation only')
+  })
+
+  test('导出图片会截图并在成功时保留生成时间，失败时回滚且提示错误', async () => {
+    const wrapper = createWrapper()
+    await wrapper.find('form').trigger('submit')
+    html2canvas.mockReset()
+    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    try {
+      html2canvas.mockResolvedValueOnce({
+        toDataURL: jest.fn(() => 'data:image/png;base64,abc'),
+      })
+      await findButton(wrapper, '导出图片').trigger('click')
+      await flushPromises()
+
+      expect(html2canvas).toHaveBeenCalledTimes(1)
+      expect(html2canvas).toHaveBeenCalledWith(wrapper.vm.rootRef)
+      expect(clickSpy).toHaveBeenCalledTimes(1)
+      expect(wrapper.find('.export-meta').exists()).toBe(true)
+      expect(wrapper.text()).not.toContain('导出失败')
+
+      html2canvas.mockRejectedValueOnce(new Error('boom'))
+      await findButton(wrapper, '导出图片').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.find('.export-meta').exists()).toBe(false)
+      expect(wrapper.text()).toContain('导出失败，请重试')
+    } finally {
+      clickSpy.mockRestore()
+    }
+  })
+
+  test('导出 PDF 调用 jsPDF 保存并保留生成时间', async () => {
+    const wrapper = createWrapper()
+    await wrapper.find('form').trigger('submit')
+    html2canvas.mockReset()
+    jsPDF.mockReset()
+    const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const pdfInstance = {
+      internal: {
+        pageSize: {
+          getWidth: () => 595,
+          getHeight: () => 842,
+        },
+      },
+      addImage: jest.fn(),
+      save: jest.fn(),
+    }
+
+    try {
+      html2canvas.mockResolvedValueOnce({
+        toDataURL: jest.fn(() => 'data:image/png;base64,abc'),
+        width: 720,
+        height: 1280,
+      })
+      jsPDF.mockImplementationOnce(() => pdfInstance)
+
+      await findButton(wrapper, '导出 PDF').trigger('click')
+      await flushPromises()
+
+      expect(jsPDF).toHaveBeenCalledTimes(1)
+      expect(pdfInstance.addImage).toHaveBeenCalledWith(
+        'data:image/png;base64,abc',
+        'PNG',
+        40,
+        40,
+        expect.any(Number),
+        expect.any(Number)
+      )
+      expect(pdfInstance.save).toHaveBeenCalledWith('pension-result.pdf')
+      expect(wrapper.find('.export-meta').exists()).toBe(true)
+    } finally {
+      clickSpy.mockRestore()
+    }
   })
 })

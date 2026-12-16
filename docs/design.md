@@ -108,7 +108,7 @@
 
 ### 新增规则年份
 
-在目标地区下加一个年份 key 即可，版本下拉框会自动按年份倒序生成，无需改代码。
+在目标地区下加一个年份 key，并在 `ruleMeta.json` 补 `{ updatedAt, outdated }`；版本下拉框会自动按年份倒序生成，无需改代码。未补 `ruleMeta` 时界面仍可计算，但元信息会回落为 `updatedAt=年份`、`outdated=false`，不会显示过时提示。
 
 ## 5. 访问日志服务
 
@@ -129,20 +129,20 @@
 - 计算成功时保存「输入快照 + 规则版本 + 规则元信息 + 结果 + 粗估区间」到 `lastCalculation`，公式解释、JSON/PNG/PDF 导出只读取该快照
 - 任一表单字段或规则年份变化不再清空旧结果，而是与 `lastCalculation` 的快照比对：不一致时标记 `isStale`，结果显示「已过期」提示与「重新计算」按钮并禁用导出；改回原值可恢复，重新计算后生成新快照
 - 已过期状态下重新计算会覆盖旧快照；切换地区或重置表单则清空结果与快照
-- 导出前写入 `exportedAt`（按当前语言格式化）：JSON 载荷包含 `result`、`estimateRange`、`ruleMeta`、`exportedAt`、`disclaimer`；PNG/PDF 等待 DOM 更新后截图，生成的图片中带生成时间行；导出按钮带 `data-html2canvas-ignore`
-- 方案保存在 `localStorage` 的 `pension-calculator.saved-plans.v1`，结构为 `{ id, name, input, result, estimateRange, ruleMeta, savedAt }`，最多 3 个；读取时校验数组与必要字段，存储不可用时静默降级；方案区不参与 PNG/PDF 截图
-- 语言偏好存 `pension-calculator.locale.v1`，只接受 `zh`/`en`，手动切换立即生效
-- JSON 导入读取文件文本并校验 `region`/`version` 存在、必填数字字段有限，通过后回填表单并自动重算；解析或校验失败统一报 `errors.importFailed`，结束后清空 file input 以支持重复选择同一文件
+- 导出前写入 `exportedAt`（按当前语言格式化），导出失败时清空 `exportedAt` 并提示错误：JSON 载荷包含输入快照、`result`、`estimateRange`、`ruleMeta`、`exportedAt`、`disclaimer`；PNG/PDF 等待 DOM 更新后截图，生成的图片中带生成时间行；导出按钮与方案区带 `data-html2canvas-ignore`
+- 方案保存在 `localStorage` 的 `pension-calculator.saved-plans.v1`，结构为 `{ id, name, input, result, estimateRange, ruleMeta, savedAt }`，最多 3 个；读取时校验地区/版本、完整输入字段（复用 `validateInputs()`）与结果数值字段，损坏数据过滤；删除需二次确认；写入失败时静默降级为仅当前页面有效；方案区不参与 PNG/PDF 截图
+- 语言偏好存 `pension-calculator.locale.v1`，只接受 `zh`/`en`，手动切换立即生效并同步 `<html lang>` 与 `document.title`
+- JSON 导入先归一化为候选输入并校验 `region`/`version` 存在、数值字段严格为有限数字、完整输入通过 `validateInputs()`，全部通过后一次性回填表单并自动重算；任何解析或校验失败统一报 `errors.importFailed` 且不修改现有表单，结束后清空 file input 以支持重复选择同一文件
 - 表单与术语提示均为本地计算；隐私提示明确数据只存本机浏览器，不上传服务器；表单继续使用 `novalidate`，所有输入统一由 `validateInputs()` 校验并展示本地化文案
 
 ## 7. 构建产物
 
 以下为 2026-12 实测（webpack 输出，未压缩）：
 
-- 首屏只加载 `chunk-vendors`（约 150 KiB）、`index`（约 42 KiB）与 CSS（约 5 KiB），合计约 198 KiB，不含任何导出依赖
+- 首屏只加载 `chunk-vendors`（约 150 KiB）、`index`（约 45 KiB）与 CSS（约 5.3 KiB），合计约 201 KiB，不含任何导出依赖
 - `export-image` chunk（约 199 KiB）就是 html2canvas 本体，点击「导出图片/PDF」时才加载
 - `export-pdf` chunk（约 352 KiB，jspdf 本体与 fflate）连同其依赖 chunk `427`（raf、rgbcolor、core-js 补丁，约 144 KiB）与 `179`（DOMPurify，约 22 KiB）只在点击「导出 PDF」时加载；jspdf 内部还会再懒加载一次 html2canvas（复用 `export-image` chunk）
-- 点击「导出图片」实际下载约 199 KiB，点击「导出 PDF」实际下载约 518 KiB（含共享的 html2canvas）
+- 点击「导出图片」实际下载约 199 KiB；点击「导出 PDF」专有部分约 518 KiB（`export-pdf` + `427` + `179`），首次导出连同共享 html2canvas 实际下载约 717 KiB，若此前已导出过图片则新增约 518 KiB
 - `dist/index.html` 里没有 prefetch/preload 链接，导出依赖不会随首屏预热
 - `vue.config.js` 把 `performance.maxAssetSize` 放宽到 400 KB：导出用第三方库是按需加载的能力，不属于首屏负担；入口包一旦变大，`maxEntrypointSize` 仍会告警
 - 浏览器目标由 `package.json` 的 `browserslist` 决定，调整后跑 `npx update-browserslist-db@latest` 同步 caniuse-lite，否则每次构建都会提示数据过期

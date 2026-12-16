@@ -26,4 +26,10 @@ body {
   margin: 0;
   background: #fff;
 }
+
+@media (max-width: 600px) {
+  #app {
+    margin: 16px 8px 48px;
+  }
+}
 </style>

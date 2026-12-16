@@ -5,11 +5,21 @@
         <h1>{{ t('title') }}</h1>
         <p class="description">{{ t('description') }}</p>
       </div>
-      <div class="lang-switch" role="group" aria-label="Language">
-        <button type="button" :class="{ active: locale === 'zh' }" @click="setLocale('zh')">
+      <div class="lang-switch" role="group" :aria-label="t('language')">
+        <button
+          type="button"
+          :class="{ active: locale === 'zh' }"
+          :aria-pressed="locale === 'zh' ? 'true' : 'false'"
+          @click="setLocale('zh')"
+        >
           中文
         </button>
-        <button type="button" :class="{ active: locale === 'en' }" @click="setLocale('en')">
+        <button
+          type="button"
+          :class="{ active: locale === 'en' }"
+          :aria-pressed="locale === 'en' ? 'true' : 'false'"
+          @click="setLocale('en')"
+        >
           English
         </button>
       </div>
@@ -71,7 +81,7 @@
           />
           <div class="inline-helper">
             <label for="indexedRatio" class="helper-label">{{ t('indexedHelperLabel') }}</label>
-            <select id="indexedRatio" v-model="indexedRatio" @change="applyIndexedRatio">
+            <select id="indexedRatio" :value="indexedRatio" @change="applyIndexedRatio">
               <option value="">{{ t('indexedRatioPlaceholder') }}</option>
               <option
                 v-for="option in indexedRatioOptions"
@@ -214,6 +224,13 @@
           <span>{{ result.months }} {{ t('unit.month') }}</span>
         </li>
         <li>
+          <span>{{ t('retirementAge') }}</span>
+          <span>
+            {{ lastCalculation ? lastCalculation.retirementAge : form.retirementAge }}
+            {{ t('unit.age') }}
+          </span>
+        </li>
+        <li>
           <span>{{ t('indexedSalaryUsed') }}</span>
           <span>{{ formatAmount(result.indexedSalary) }} {{ t('yuan') }}</span>
         </li>
@@ -284,12 +301,22 @@
             <span class="plan-summary">{{ planSummary(plan) }}</span>
           </div>
           <div class="saved-actions">
-            <button type="button" class="small" @click="loadPlan(plan)">
-              {{ t('loadPlan') }}
-            </button>
-            <button type="button" class="small" @click="deletePlan(plan.id)">
-              {{ t('deletePlan') }}
-            </button>
+            <template v-if="confirmingDeleteId === plan.id">
+              <button type="button" class="small danger" @click="deletePlan(plan.id)">
+                {{ t('confirmDelete') }}
+              </button>
+              <button type="button" class="small" @click="cancelDeletePlan">
+                {{ t('cancel') }}
+              </button>
+            </template>
+            <template v-else>
+              <button type="button" class="small" @click="loadPlan(plan)">
+                {{ t('loadPlan') }}
+              </button>
+              <button type="button" class="small" @click="requestDeletePlan(plan.id)">
+                {{ t('deletePlan') }}
+              </button>
+            </template>
           </div>
         </li>
       </ul>
@@ -373,17 +400,73 @@ const writeStorage = (key, value) => {
   }
 }
 
-const isValidStoredPlan = (plan) =>
-  Boolean(
-    plan &&
-    typeof plan === 'object' &&
-    typeof plan.id === 'string' &&
-    typeof plan.name === 'string' &&
-    plan.input &&
-    typeof plan.input === 'object' &&
-    plan.result &&
-    typeof plan.result.total === 'number'
-  )
+const isValidStoredPlan = (plan) => {
+  if (!plan || typeof plan !== 'object') return false
+  if (typeof plan.id !== 'string' || !plan.id) return false
+  if (typeof plan.name !== 'string' || !plan.name) return false
+  if (typeof plan.savedAt !== 'string' || !plan.savedAt) return false
+  if (!plan.input || typeof plan.input !== 'object') return false
+
+  const input = plan.input
+  if (typeof input.region !== 'string' || !getRegions().includes(input.region)) return false
+  if (typeof input.version !== 'string' && typeof input.version !== 'number') return false
+  const version = String(input.version)
+  if (!getVersions(input.region).includes(version)) return false
+  const numericInputKeys = [
+    'averageSalary',
+    'contributionYears',
+    'personalAccountBalance',
+    'retirementAge',
+    'transitionYears',
+  ]
+  if (numericInputKeys.some((key) => !isFiniteNumber(input[key]))) return false
+  if (!(input.indexedSalary === null || isFiniteNumber(input.indexedSalary))) return false
+  if (Object.keys(validateInputs({ ...input })).length > 0) return false
+
+  const result = plan.result
+  if (!result || typeof result !== 'object') return false
+  const numericResultKeys = [
+    'total',
+    'basePension',
+    'personalPension',
+    'transitionPension',
+    'months',
+    'indexedSalary',
+  ]
+  if (numericResultKeys.some((key) => !isFiniteNumber(result[key]))) return false
+  const factors = result.factors
+  if (!factors || typeof factors !== 'object') return false
+  if (
+    !['basePensionFactor', 'transitionPensionFactor', 'transitionCoverage'].every((key) =>
+      isFiniteNumber(factors[key])
+    )
+  ) {
+    return false
+  }
+
+  const range = plan.estimateRange
+  if (
+    range !== null &&
+    (!range ||
+      typeof range !== 'object' ||
+      !isFiniteNumber(range.low) ||
+      !isFiniteNumber(range.high))
+  ) {
+    return false
+  }
+
+  const meta = plan.ruleMeta
+  if (
+    !meta ||
+    typeof meta !== 'object' ||
+    typeof meta.updatedAt !== 'string' ||
+    typeof meta.outdated !== 'boolean'
+  ) {
+    return false
+  }
+
+  return true
+}
 
 const loadSavedPlans = () => {
   try {
@@ -414,6 +497,17 @@ const readFileText = (file) =>
     reader.onerror = () => reject(reader.error || new Error('read failed'))
     reader.readAsText(file)
   })
+
+const isFiniteNumber = (value) => typeof value === 'number' && Number.isFinite(value)
+
+const parseStrictNumber = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : NaN
+  }
+  return NaN
+}
 
 export default {
   name: 'PensionCalculator',
@@ -457,6 +551,7 @@ export default {
     const rootRef = ref(null)
     const importInputRef = ref(null)
     const savedPlans = ref(loadSavedPlans())
+    const confirmingDeleteId = ref('')
 
     /** 文案缺失时回落到地区 key，避免下拉框显示成 regions.xxx */
     const regionLabel = (region) => (te(`regions.${region}`) ? t(`regions.${region}`) : region)
@@ -485,6 +580,17 @@ export default {
       writeStorage(STORAGE_KEYS.locale, next)
     }
 
+    // 切换语言时同步 <html lang> 与页面标题，避免屏幕阅读器/浏览器标签继续沿用旧语言
+    watch(
+      locale,
+      (next) => {
+        if (typeof document === 'undefined') return
+        document.documentElement.lang = next === 'en' ? 'en' : 'zh-CN'
+        document.title = t('title')
+      },
+      { immediate: true }
+    )
+
     const validate = () => {
       errors.value = validateInputs(form)
       return Object.keys(errors.value).length === 0
@@ -504,16 +610,22 @@ export default {
       transitionYears: Number(form.transitionYears),
     })
 
-    const applyIndexedRatio = () => {
-      const ratio = Number(indexedRatio.value)
-      if (!ratio) return
+    const applyIndexedRatio = (event) => {
+      const value = event && event.target ? event.target.value : indexedRatio.value
+      const ratio = Number(value)
+      if (!ratio) {
+        indexedRatio.value = ''
+        return
+      }
       const average = Number(form.averageSalary)
       if (!Number.isFinite(average) || average <= 0) {
         errors.value = { ...errors.value, averageSalary: 'averageSalary' }
         indexedRatio.value = ''
+        if (event && event.target) event.target.value = ''
         return
       }
       form.indexedSalary = Math.round(average * ratio * 100) / 100
+      indexedRatio.value = value
     }
 
     // 平均工资改动后清除已选档次，提示用户重新选择（不覆盖已填入的指数化工资）
@@ -682,11 +794,21 @@ export default {
       savedPlans.value = [...savedPlans.value, plan]
     }
 
+    const requestDeletePlan = (id) => {
+      confirmingDeleteId.value = id
+    }
+
+    const cancelDeletePlan = () => {
+      confirmingDeleteId.value = ''
+    }
+
     const deletePlan = (id) => {
       savedPlans.value = savedPlans.value.filter((plan) => plan.id !== id)
+      if (confirmingDeleteId.value === id) confirmingDeleteId.value = ''
     }
 
     const loadPlan = (plan) => {
+      confirmingDeleteId.value = ''
       if (!plan || !plan.input) return
       const region = plan.input.region
       const version = String(plan.input.version ?? '')
@@ -785,45 +907,70 @@ export default {
       if (importInputRef.value) importInputRef.value.click()
     }
 
-    const applyImportedPayload = (payload) => {
+    const normalizeImportedPayload = (payload) => {
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         throw new Error('invalid payload')
       }
       const region = typeof payload.region === 'string' ? payload.region : ''
       const version =
-        payload.version === undefined || payload.version === null ? '' : String(payload.version)
+        typeof payload.version === 'string' || typeof payload.version === 'number'
+          ? String(payload.version)
+          : ''
       if (!regions.includes(region) || !getVersions(region).includes(version)) {
         throw new Error('invalid region or version')
       }
-      const requiredNumbers = [
+
+      const requiredNumbers = {}
+      for (const field of [
         'averageSalary',
         'contributionYears',
         'personalAccountBalance',
         'retirementAge',
-      ]
-      if (requiredNumbers.some((field) => !Number.isFinite(Number(payload[field])))) {
-        throw new Error('invalid numbers')
+      ]) {
+        const value = parseStrictNumber(payload[field])
+        if (!Number.isFinite(value)) throw new Error(`invalid ${field}`)
+        requiredNumbers[field] = value
       }
+      const indexedSalary =
+        payload.indexedSalary === undefined ||
+        payload.indexedSalary === null ||
+        payload.indexedSalary === ''
+          ? null
+          : parseStrictNumber(payload.indexedSalary)
+      if (indexedSalary !== null && !Number.isFinite(indexedSalary)) {
+        throw new Error('invalid indexedSalary')
+      }
+      const transitionYears =
+        payload.transitionYears === undefined ||
+        payload.transitionYears === null ||
+        payload.transitionYears === ''
+          ? 0
+          : parseStrictNumber(payload.transitionYears)
+      if (!Number.isFinite(transitionYears)) throw new Error('invalid transitionYears')
 
+      const fields = {
+        ...requiredNumbers,
+        indexedSalary,
+        transitionYears,
+      }
+      if (Object.keys(validateInputs(fields)).length > 0) {
+        throw new Error('invalid values')
+      }
+      return { region, version, fields }
+    }
+
+    const applyImportedPayload = (payload) => {
+      // 全部校验通过后再一次性回填，避免非法 JSON 把表单改成半残状态
+      const { region, version, fields } = normalizeImportedPayload(payload)
       selectedRegion.value = region
       versions.value = getVersions(region)
       selectedVersion.value = version
-      form.averageSalary = Number(payload.averageSalary)
-      form.indexedSalary =
-        payload.indexedSalary === null ||
-        payload.indexedSalary === undefined ||
-        payload.indexedSalary === ''
-          ? ''
-          : Number(payload.indexedSalary)
-      form.contributionYears = Number(payload.contributionYears)
-      form.personalAccountBalance = Number(payload.personalAccountBalance)
-      form.retirementAge = Number(payload.retirementAge)
-      form.transitionYears =
-        payload.transitionYears === null ||
-        payload.transitionYears === undefined ||
-        payload.transitionYears === ''
-          ? 0
-          : Number(payload.transitionYears)
+      form.averageSalary = fields.averageSalary
+      form.indexedSalary = fields.indexedSalary === null ? '' : fields.indexedSalary
+      form.contributionYears = fields.contributionYears
+      form.personalAccountBalance = fields.personalAccountBalance
+      form.retirementAge = fields.retirementAge
+      form.transitionYears = fields.transitionYears
       indexedRatio.value = ''
       handleCalculate()
     }
@@ -879,6 +1026,7 @@ export default {
         download(url, 'pension-result.json')
         setTimeout(() => URL.revokeObjectURL(url), 0)
       } catch (error) {
+        exportedAt.value = ''
         exportError.value = messageOf('exportFailed')
       }
     }
@@ -903,6 +1051,7 @@ export default {
         const canvas = await capture()
         download(canvas.toDataURL('image/png'), 'pension-result.png')
       } catch (error) {
+        exportedAt.value = ''
         exportError.value = messageOf('exportFailed')
       } finally {
         exporting.value = ''
@@ -930,6 +1079,7 @@ export default {
         pdf.addImage(imageData, 'PNG', margin, margin, canvas.width * ratio, canvas.height * ratio)
         pdf.save('pension-result.pdf')
       } catch (error) {
+        exportedAt.value = ''
         exportError.value = messageOf('exportFailed')
       } finally {
         exporting.value = ''
@@ -965,6 +1115,7 @@ export default {
       rootRef,
       importInputRef,
       savedPlans,
+      confirmingDeleteId,
       SAVED_PLAN_LIMIT,
       canSavePlan,
       regionLabel,
@@ -978,6 +1129,8 @@ export default {
       handleImportJson,
       savePlan,
       loadPlan,
+      requestDeletePlan,
+      cancelDeletePlan,
       deletePlan,
       planSummary,
       compareRows,
@@ -1299,6 +1452,11 @@ button.primary:disabled {
   gap: 0.4rem;
 }
 
+.saved-actions button.danger {
+  border-color: #d93025;
+  color: #d93025;
+}
+
 .compare-box {
   margin-top: 1rem;
 }
@@ -1338,5 +1496,12 @@ button.primary:disabled {
   color: #666;
   font-size: 0.8rem;
   line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+  .pension-calculator {
+    padding: 1rem;
+    border-radius: 4px;
+  }
 }
 </style>

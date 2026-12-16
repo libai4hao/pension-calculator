@@ -118,6 +118,34 @@ describe('usePensionCalculator', () => {
     expect(range.high).toBeGreaterThan(result.total)
   })
 
+  test('粗估参考区间边界：0 年/0 余额、上限年限与余额上限均可计算', () => {
+    const zero = estimatePensionRange({
+      ...baseInput,
+      contributionYears: 0,
+      transitionYears: 0,
+      personalAccountBalance: 0,
+    })
+    expect(zero.low).toBe(0)
+    expect(zero.high).toBeGreaterThan(0)
+
+    const cappedYears = estimatePensionRange({
+      ...baseInput,
+      contributionYears: 80,
+      transitionYears: 80,
+    })
+    expect(Number.isFinite(cappedYears.low)).toBe(true)
+    expect(Number.isFinite(cappedYears.high)).toBe(true)
+    expect(cappedYears.low).toBeLessThanOrEqual(cappedYears.high)
+
+    const maxBalanceInput = { ...baseInput, personalAccountBalance: 1e12 }
+    const cappedBalance = estimatePensionRange(maxBalanceInput)
+    const maxBalanceTotal = calculatePension(maxBalanceInput).total
+    expect(Number.isFinite(cappedBalance.low)).toBe(true)
+    expect(Number.isFinite(cappedBalance.high)).toBe(true)
+    expect(cappedBalance.low).toBeLessThan(maxBalanceTotal)
+    expect(cappedBalance.high).toBeGreaterThan(maxBalanceTotal)
+  })
+
   test('规则元信息标记 2023 规则可能过时，缺失时保守回落', () => {
     expect(getRuleMeta('shanghai', '2023')).toEqual({ updatedAt: '2023-12', outdated: true })
     expect(getRuleMeta('shanghai', '2099')).toEqual({ updatedAt: '2099', outdated: false })

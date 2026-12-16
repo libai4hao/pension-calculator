@@ -1,6 +1,7 @@
 {
   "title": "Pension Estimator & Plan Comparison",
   "description": "Pick a region and rule year, fill in your contribution details, estimate your monthly pension, and save plans to compare choices. All data is calculated and stored only in this browser.",
+  "language": "Language",
   "guide": "Use the local average monthly wage of the previous year. If you are unsure about the indexed wage, use the contribution tier helper or leave it blank for a 1.0 contribution index.",
   "privacy": "Privacy: your inputs and saved plans stay in this browser only and are never uploaded.",
   "regions": {
@@ -67,6 +68,8 @@
   "planNamePrefix": "Plan",
   "loadPlan": "Load",
   "deletePlan": "Delete",
+  "confirmDelete": "Confirm delete",
+  "cancel": "Cancel",
   "planLimitReached": "You can save up to 3 plans. Delete an old plan first.",
   "compareTitle": "Plan comparison",
   "compareHint": "Save at least 2 plans to compare them side by side.",
