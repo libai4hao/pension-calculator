@@ -36,7 +36,7 @@ describe('PensionCalculator.vue', () => {
     await wrapper.find('#averageSalary').setValue(0)
     await wrapper.find('form').trigger('submit')
 
-    expect(wrapper.text()).toContain('请输入大于 0 的平均工资')
+    expect(wrapper.text()).toContain('请输入 0 ~ 10 亿之间的平均工资')
     expect(wrapper.find('.result').exists()).toBe(false)
   })
 
@@ -45,8 +45,8 @@ describe('PensionCalculator.vue', () => {
     await wrapper.find('#averageSalary').setValue(0)
     await wrapper.find('form').trigger('submit')
 
-    expect(wrapper.text()).toContain('Please enter an average wage greater than 0.')
-    expect(wrapper.text()).not.toContain('请输入大于 0 的平均工资')
+    expect(wrapper.text()).toContain('Please enter an average wage between 0 and 1,000,000,000.')
+    expect(wrapper.text()).not.toContain('请输入 0 ~ 10 亿之间的平均工资')
   })
 
   test('切换地区后年份选项同步刷新', async () => {

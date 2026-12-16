@@ -35,11 +35,11 @@
     "month": "个月"
   },
   "errors": {
-    "averageSalary": "请输入大于 0 的平均工资。",
-    "indexedSalary": "指数化工资需要大于 0，留空则按平均工资计算。",
-    "contributionYears": "缴费年限不能为负数。",
-    "personalAccountBalance": "个人账户余额不能为负数。",
-    "transitionYears": "过渡年限不能为负数。",
+    "averageSalary": "请输入 0 ~ 10 亿之间的平均工资。",
+    "indexedSalary": "指数化工资需大于 0 且不超过 10 亿，留空则按平均工资计算。",
+    "contributionYears": "缴费年限需在 0 ~ 80 之间。",
+    "personalAccountBalance": "个人账户余额需在 0 ~ 1 万亿之间。",
+    "transitionYears": "过渡年限需在 0 ~ 80 之间，且不能大于缴费年限。",
     "retirementAge": "请选择 40~70 岁之间的退休年龄。",
     "regionNotFound": "该地区还没有配置计算规则。",
     "versionNotFound": "该地区还没有配置这个规则年份。",

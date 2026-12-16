@@ -132,6 +132,79 @@ describe('usePensionCalculator', () => {
         indexedSalary: 'indexedSalary',
       })
     })
+
+    test('null 与 undefined 按空表单处理，不抛原始 TypeError', () => {
+      expect(validateInputs(null)).toEqual({
+        averageSalary: 'averageSalary',
+        retirementAge: 'retirementAge',
+      })
+      expect(validateInputs(undefined)).toEqual(validateInputs(null))
+      expect(codeOf(() => calculatePension(null))).toBe('averageSalary')
+      expect(codeOf(() => calculatePension(undefined))).toBe('averageSalary')
+    })
+
+    test('超出上限的输入按字段报错，不参与计算', () => {
+      expect(validateInputs({ ...baseInput, contributionYears: 99999 })).toEqual({
+        contributionYears: 'contributionYears',
+      })
+      expect(validateInputs({ ...baseInput, averageSalary: 2e9 })).toEqual({
+        averageSalary: 'averageSalary',
+      })
+      expect(validateInputs({ ...baseInput, indexedSalary: 2e9 })).toEqual({
+        indexedSalary: 'indexedSalary',
+      })
+      expect(validateInputs({ ...baseInput, personalAccountBalance: 2e12 })).toEqual({
+        personalAccountBalance: 'personalAccountBalance',
+      })
+      expect(validateInputs({ ...baseInput, transitionYears: 81 })).toEqual({
+        transitionYears: 'transitionYears',
+      })
+    })
+
+    test('非数字字符串与 Infinity 报错而不是被吞成 0', () => {
+      expect(validateInputs({ ...baseInput, averageSalary: 'abc' })).toEqual({
+        averageSalary: 'averageSalary',
+      })
+      expect(validateInputs({ ...baseInput, averageSalary: Infinity })).toEqual({
+        averageSalary: 'averageSalary',
+      })
+      expect(validateInputs({ ...baseInput, contributionYears: 'abc' })).toEqual({
+        contributionYears: 'contributionYears',
+      })
+      expect(validateInputs({ ...baseInput, personalAccountBalance: NaN })).toEqual({
+        personalAccountBalance: 'personalAccountBalance',
+      })
+      // 缴费年限留空按 0 参与，基础用例的过渡年限 10 > 0，触发交叉校验
+      expect(validateInputs({ ...baseInput, contributionYears: '' })).toEqual({
+        transitionYears: 'transitionYears',
+      })
+      // 缴费年限与过渡年限都留空则合法
+      expect(validateInputs({ ...baseInput, contributionYears: '', transitionYears: '' })).toEqual(
+        {}
+      )
+    })
+
+    test('过渡年限不能大于缴费年限', () => {
+      // 基础用例是 30 年缴费 / 10 年过渡，合法
+      expect(validateInputs({ ...baseInput, transitionYears: 30 })).toEqual({})
+      expect(validateInputs({ ...baseInput, transitionYears: 31 })).toEqual({
+        transitionYears: 'transitionYears',
+      })
+      // 缴费年限留空按 0 参与，任何过渡年限都报错
+      expect(validateInputs({ ...baseInput, contributionYears: '', transitionYears: 1 })).toEqual({
+        transitionYears: 'transitionYears',
+      })
+      // 过渡年限留空不触发交叉校验
+      expect(validateInputs({ ...baseInput, transitionYears: '' })).toEqual({})
+      // 缴费年限非法时报它自己的错误，交叉校验让位于字段校验
+      expect(
+        validateInputs({ ...baseInput, contributionYears: 'abc', transitionYears: 10 })
+      ).toEqual({ contributionYears: 'contributionYears' })
+      // 交叉校验同样拦截计算入口
+      expect(codeOf(() => calculatePension({ ...baseInput, transitionYears: 50 }))).toBe(
+        'transitionYears'
+      )
+    })
   })
 
   describe('错误码', () => {
@@ -151,6 +224,27 @@ describe('usePensionCalculator', () => {
       expect(codeOf(() => calculatePension({ ...baseInput, retirementAge: 35 }))).toBe(
         'retirementAge'
       )
+      expect(codeOf(() => calculatePension({ ...baseInput, contributionYears: 99999 }))).toBe(
+        'contributionYears'
+      )
+    })
+
+    test('规则系数被配大导致结果溢出时，兜底报错而不是返回 Infinity', () => {
+      jest.resetModules()
+      jest.doMock('@/data/rules.json', () => ({
+        shanghai: {
+          2023: {
+            basePensionFactor: 1e306,
+            transitionPensionFactor: 1e306,
+            transitionCoverage: 1,
+          },
+        },
+      }))
+      // 重新加载被测模块，让它读到上面的 mock 规则
+      const { calculatePension: calc } = require('@/composables/usePensionCalculator')
+      expect(codeOf(() => calc({ ...baseInput }))).toBe('averageSalary')
+      jest.dontMock('@/data/rules.json')
+      jest.resetModules()
     })
 
     test('未配置的地区或年份返回 regionNotFound / versionNotFound', () => {

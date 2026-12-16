@@ -35,11 +35,11 @@
     "month": "months"
   },
   "errors": {
-    "averageSalary": "Please enter an average wage greater than 0.",
-    "indexedSalary": "Indexed wage must be greater than 0. Leave it blank to use the average wage.",
-    "contributionYears": "Contribution years cannot be negative.",
-    "personalAccountBalance": "Account balance cannot be negative.",
-    "transitionYears": "Transition years cannot be negative.",
+    "averageSalary": "Please enter an average wage between 0 and 1,000,000,000.",
+    "indexedSalary": "Indexed wage must be greater than 0 and at most 1,000,000,000. Leave it blank to use the average wage.",
+    "contributionYears": "Contribution years must be between 0 and 80.",
+    "personalAccountBalance": "Account balance must be between 0 and 1,000,000,000,000.",
+    "transitionYears": "Transition years must be between 0 and 80 and cannot exceed contribution years.",
     "retirementAge": "Please choose a retirement age between 40 and 70.",
     "regionNotFound": "No calculation rules are configured for this region.",
     "versionNotFound": "No calculation rules are configured for this rule year.",

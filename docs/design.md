@@ -51,10 +51,15 @@
 
 输入校验只有一份，放在 `validateInputs()` 里，组件与 `calculatePension()` 共用：
 
-- 平均工资 > 0
-- 缴费年限、个人账户余额、过渡年限 >= 0
+- 平均工资 (0, 10 亿]
+- 缴费年限、过渡年限 [0, 80]，个人账户余额 [0, 1 万亿]
 - 退休年龄 40~70 岁
-- 指数化工资可留空（按 1.0 处理），填了必须 > 0，不再静默回退成平均工资
+- 指数化工资可留空（按 1.0 处理），填了必须在 (0, 10 亿] 内，不再静默回退成平均工资
+- 填了但不是有限数字（如 `abc`、`Infinity`）按该字段报错，不被吞成 0；留空仍按各字段默认语义处理
+- 唯一的跨字段校验：过渡年限 ≤ 缴费年限（过渡性养老金只覆盖缴费年限内的视同缴费部分）；缴费年限留空按 0 参与，缴费年限自身非法时只报字段错误、跳过交叉校验
+- `null` / `undefined` 整体按空表单处理，报带错误码的错误而不是抛原始 TypeError
+
+上限统一收敛在 `usePensionCalculator.js` 的 `LIMITS` 常量里，只用于拦截明显不合理的输入与浮点溢出；即便如此，规则系数若被配得极大仍可能相乘溢出，`calculatePension()` 在返回前兜底检查结果是否有限，不把 `Infinity` 交给界面。
 
 `validateInputs()` 返回 `{ 字段名: 错误码 }`，错误码与字段同名；计算层遇到规则缺失等异常时抛 `Error` 并挂 `code`。文案统一在 `src/locales/*.json` 的 `errors.<code>` 下维护，逻辑层不出现自然语言，英文界面不会冒出中文报错。
 
@@ -112,8 +117,13 @@
 
 ## 6. 构建产物
 
-- 首屏只加载 `chunk-vendors`、`index` 与 CSS，约 170 KB（未压缩），不含任何导出依赖
-- `export-pdf`（jspdf，约 350 KB）与 `export-image`（只有调用处的薄封装，约 8 KB；html2canvas 本体约 200 KB 连同约 142 KB 依赖落在数字命名的异步 chunk）只在点击导出时加载，`dist/index.html` 里没有 prefetch 链接
-- `vue.config.js` 把 `performance.maxAssetSize` 放宽到 400 KB：这两个第三方库是按需加载的导出能力，不属于首屏负担；入口包一旦变大，`maxEntrypointSize` 仍会告警
+以下为 2026-12 实测（webpack 输出，未压缩）：
+
+- 首屏只加载 `chunk-vendors`（约 150 KiB）、`index`（约 20 KiB）与 CSS（约 2 KiB），合计约 172 KiB，不含任何导出依赖
+- `export-image` chunk（约 199 KiB）就是 html2canvas 本体，点击「导出图片/PDF」时才加载
+- `export-pdf` chunk（约 352 KiB，jspdf 本体与 fflate）连同其依赖 chunk `427`（raf、rgbcolor、core-js 补丁，约 144 KiB）与 `179`（DOMPurify，约 22 KiB）只在点击「导出 PDF」时加载；jspdf 内部还会再懒加载一次 html2canvas（复用 `export-image` chunk）
+- 点击「导出图片」实际下载约 199 KiB，点击「导出 PDF」实际下载约 518 KiB（含共享的 html2canvas）
+- `dist/index.html` 里没有 prefetch/preload 链接，导出依赖不会随首屏预热
+- `vue.config.js` 把 `performance.maxAssetSize` 放宽到 400 KB：导出用第三方库是按需加载的能力，不属于首屏负担；入口包一旦变大，`maxEntrypointSize` 仍会告警
 - 浏览器目标由 `package.json` 的 `browserslist` 决定，调整后跑 `npx update-browserslist-db@latest` 同步 caniuse-lite，否则每次构建都会提示数据过期
 

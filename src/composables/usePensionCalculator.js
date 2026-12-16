@@ -42,6 +42,18 @@ const DEFAULT_DISTRIBUTION_MONTHS = {
 export const RETIREMENT_AGE_MIN = 40
 export const RETIREMENT_AGE_MAX = 70
 
+/**
+ * 输入上限：挡住明显不合理的数值与浮点溢出。
+ * 年限按整个职业生涯封顶；金额上限远超正常输入，只用于拦截溢出级数值。
+ */
+export const LIMITS = Object.freeze({
+  contributionYears: 80,
+  transitionYears: 80,
+  averageSalary: 1e9,
+  indexedSalary: 1e9,
+  personalAccountBalance: 1e12,
+})
+
 /** 表单默认值：组件初始化与重置共用，避免两处硬编码 */
 export const DEFAULT_INPUTS = Object.freeze({
   averageSalary: 8000,
@@ -54,6 +66,10 @@ export const DEFAULT_INPUTS = Object.freeze({
 
 const round2 = (value) => Math.round(value * 100) / 100
 
+/**
+ * 留空返回 fallback；非有限数字（NaN/Infinity/非数字字符串）也返回 fallback。
+ * 校验层已拦截非法输入，这里只做取值兜底。
+ */
 const toNumber = (value, fallback = 0) => {
   if (value === '' || value === null || value === undefined) return fallback
   const n = Number(value)
@@ -106,31 +122,76 @@ export function getDistributionMonths(region, version, retirementAge) {
 /**
  * 校验表单输入，返回 { 字段名: 错误码 }，全部合法时返回空对象。
  * 错误码与字段名同名，界面按 errors.<code> 取文案。
+ * null 与 undefined 都按空表单处理，不抛原始 TypeError。
  */
 export function validateInputs(input = {}) {
+  const data = input ?? {}
   const errors = {}
 
-  if (!(toNumber(input.averageSalary) > 0)) {
+  /**
+   * 留空返回 null（是否合法由各字段自行决定）；
+   * 填了但不是有限数字返回 NaN，让字段校验直接报错，而不是被 toNumber 静默吞成 0。
+   */
+  const raw = (field) => {
+    const value = data[field]
+    if (isBlank(value)) return null
+    const n = Number(value)
+    return Number.isFinite(n) ? n : NaN
+  }
+
+  const salary = raw('averageSalary')
+  // 平均工资必填：留空、非数字、<= 0 或超上限都报错
+  if (salary === null || Number.isNaN(salary) || salary <= 0 || salary > LIMITS.averageSalary) {
     errors.averageSalary = 'averageSalary'
   }
-  if (toNumber(input.contributionYears) < 0) {
+
+  // 指数化工资可留空（按指数 1.0 处理），填了必须是 (0, 上限] 内的数字，不再静默回退
+  const indexed = raw('indexedSalary')
+  if (
+    indexed !== null &&
+    (Number.isNaN(indexed) || indexed <= 0 || indexed > LIMITS.indexedSalary)
+  ) {
+    errors.indexedSalary = 'indexedSalary'
+  }
+
+  const years = raw('contributionYears')
+  if (years !== null && (Number.isNaN(years) || years < 0 || years > LIMITS.contributionYears)) {
     errors.contributionYears = 'contributionYears'
   }
-  if (toNumber(input.personalAccountBalance) < 0) {
+
+  const balance = raw('personalAccountBalance')
+  if (
+    balance !== null &&
+    (Number.isNaN(balance) || balance < 0 || balance > LIMITS.personalAccountBalance)
+  ) {
     errors.personalAccountBalance = 'personalAccountBalance'
   }
-  if (toNumber(input.transitionYears) < 0) {
+
+  const transition = raw('transitionYears')
+  if (
+    transition !== null &&
+    (Number.isNaN(transition) || transition < 0 || transition > LIMITS.transitionYears)
+  ) {
     errors.transitionYears = 'transitionYears'
   }
 
-  const age = Number(input.retirementAge)
-  if (!Number.isFinite(age) || age < RETIREMENT_AGE_MIN || age > RETIREMENT_AGE_MAX) {
-    errors.retirementAge = 'retirementAge'
+  // 唯一的跨字段校验：过渡性养老金只覆盖缴费年限内的视同缴费部分，
+  // 过渡年限大于缴费年限没有意义。缴费年限留空按 0 参与比较（与计算口径一致）；
+  // 缴费年限自身非法（负数/超上限/非数字）时只报字段错误，跳过交叉校验。
+  const yearsUsable = !errors.contributionYears
+  if (
+    !errors.transitionYears &&
+    yearsUsable &&
+    transition !== null &&
+    Number.isFinite(transition) &&
+    transition > (years === null ? 0 : years)
+  ) {
+    errors.transitionYears = 'transitionYears'
   }
 
-  // 指数化工资可以留空（按指数 1.0 处理），但填了就必须是正数，不再静默回退
-  if (!isBlank(input.indexedSalary) && !(toNumber(input.indexedSalary, NaN) > 0)) {
-    errors.indexedSalary = 'indexedSalary'
+  const age = Number(data.retirementAge)
+  if (!Number.isFinite(age) || age < RETIREMENT_AGE_MIN || age > RETIREMENT_AGE_MAX) {
+    errors.retirementAge = 'retirementAge'
   }
 
   return errors
@@ -147,6 +208,7 @@ export function validateInputs(input = {}) {
  * 入参非法或规则缺失时抛出带 code 的错误，由调用方翻译。
  */
 export function calculatePension(input = {}) {
+  const data = input ?? {}
   const {
     averageSalary,
     indexedSalary,
@@ -156,9 +218,9 @@ export function calculatePension(input = {}) {
     transitionYears,
     selectedRegion,
     selectedVersion,
-  } = input
+  } = data
 
-  const firstError = Object.values(validateInputs(input))[0]
+  const firstError = Object.values(validateInputs(data))[0]
   if (firstError) fail(firstError)
 
   const rules = getRules(selectedRegion, selectedVersion)
@@ -179,7 +241,7 @@ export function calculatePension(input = {}) {
     toNumber(rules.transitionPensionFactor, 0.01) *
     toNumber(rules.transitionCoverage, 1)
 
-  return {
+  const result = {
     total: round2(basePension + personalPension + transitionPension),
     basePension: round2(basePension),
     personalPension: round2(personalPension),
@@ -187,16 +249,11 @@ export function calculatePension(input = {}) {
     months,
     indexedSalary: round2(indexed),
   }
-}
 
-/** 组合式函数入口，保持原有调用方式可用 */
-export default function usePensionCalculator() {
-  return {
-    calculatePension,
-    getRegions,
-    getVersions,
-    getRules,
-    getDistributionMonths,
-    validateInputs,
+  // 上限校验之后仍可能因相乘溢出（如规则系数被配大），兜底不产出 Infinity/NaN
+  if (!Number.isFinite(result.total) || !Number.isFinite(result.basePension)) {
+    fail('averageSalary')
   }
+
+  return result
 }
