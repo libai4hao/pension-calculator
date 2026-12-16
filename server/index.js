@@ -7,6 +7,8 @@ const mongoose = require('mongoose')
 const createApp = require('./app')
 
 const port = Number(process.env.PORT) || 3000
+// 默认只监听本机回环地址；需要外部访问时显式设置 HOST 并自行加鉴权/限流
+const host = process.env.HOST || '127.0.0.1'
 const mongoUri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/pension_calculator'
 
 // MongoDB 不可用时不阻塞服务启动，日志接口直接返回 503
@@ -19,8 +21,8 @@ mongoose
   })
 
 const app = createApp()
-const server = app.listen(port, () => {
-  console.log(`Server is running on http://localhost:${port}`)
+const server = app.listen(port, host, () => {
+  console.log(`Server is running on http://${host}:${port}`)
 })
 
 const shutdown = () => {

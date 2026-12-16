@@ -190,7 +190,12 @@ export function validateInputs(input = {}) {
   }
 
   const age = Number(data.retirementAge)
-  if (!Number.isFinite(age) || age < RETIREMENT_AGE_MIN || age > RETIREMENT_AGE_MAX) {
+  if (
+    !Number.isFinite(age) ||
+    !Number.isInteger(age) ||
+    age < RETIREMENT_AGE_MIN ||
+    age > RETIREMENT_AGE_MAX
+  ) {
     errors.retirementAge = 'retirementAge'
   }
 
@@ -251,8 +256,14 @@ export function calculatePension(input = {}) {
   }
 
   // 上限校验之后仍可能因相乘溢出（如规则系数被配大），兜底不产出 Infinity/NaN
-  if (!Number.isFinite(result.total) || !Number.isFinite(result.basePension)) {
-    fail('averageSalary')
+  const resultValues = [
+    result.total,
+    result.basePension,
+    result.personalPension,
+    result.transitionPension,
+  ]
+  if (!resultValues.every((value) => Number.isFinite(value))) {
+    fail('calculationOverflow')
   }
 
   return result

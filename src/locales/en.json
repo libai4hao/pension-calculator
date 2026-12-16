@@ -29,6 +29,7 @@
   "exportPng": "Export image",
   "exportPdf": "Export PDF",
   "exporting": "Exporting…",
+  "disclaimer": "Results are for rough estimation only and are not an official benefit statement. Actual benefits are subject to confirmation by the social insurance agency.",
   "unit": {
     "year": "yr",
     "age": "yrs old",
@@ -44,6 +45,7 @@
     "regionNotFound": "No calculation rules are configured for this region.",
     "versionNotFound": "No calculation rules are configured for this rule year.",
     "distributionMonths": "No distribution months are defined for this retirement age.",
+    "calculationOverflow": "The calculation result is out of range. Please check your input or rule configuration.",
     "exportFailed": "Export failed, please try again.",
     "unknown": "Calculation failed, please check your input and try again."
   }

@@ -96,6 +96,17 @@ describe('usePensionCalculator', () => {
     expect(getDistributionMonths('shanghai', '2023', 63)).toBe(117)
   })
 
+  test('退休年龄必须是 40~70 的整数', () => {
+    expect(validateInputs({ ...baseInput, retirementAge: 60.5 })).toEqual({
+      retirementAge: 'retirementAge',
+    })
+    expect(validateInputs({ ...baseInput, retirementAge: '60' })).toEqual({})
+    expect(codeOf(() => calculatePension({ ...baseInput, retirementAge: 60.5 }))).toBe(
+      'retirementAge'
+    )
+    expect(codeOf(() => getDistributionMonths('shanghai', '2023', 60.5))).toBe('distributionMonths')
+  })
+
   describe('校验', () => {
     test('合法输入不返回错误', () => {
       expect(validateInputs(baseInput)).toEqual({})
@@ -242,7 +253,7 @@ describe('usePensionCalculator', () => {
       }))
       // 重新加载被测模块，让它读到上面的 mock 规则
       const { calculatePension: calc } = require('@/composables/usePensionCalculator')
-      expect(codeOf(() => calc({ ...baseInput }))).toBe('averageSalary')
+      expect(codeOf(() => calc({ ...baseInput }))).toBe('calculationOverflow')
       jest.dontMock('@/data/rules.json')
       jest.resetModules()
     })

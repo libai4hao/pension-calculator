@@ -53,17 +53,18 @@
 
 - 平均工资 (0, 10 亿]
 - 缴费年限、过渡年限 [0, 80]，个人账户余额 [0, 1 万亿]
-- 退休年龄 40~70 岁
+- 退休年龄 40~70 岁的整数
 - 指数化工资可留空（按 1.0 处理），填了必须在 (0, 10 亿] 内，不再静默回退成平均工资
 - 填了但不是有限数字（如 `abc`、`Infinity`）按该字段报错，不被吞成 0；留空仍按各字段默认语义处理
 - 唯一的跨字段校验：过渡年限 ≤ 缴费年限（过渡性养老金只覆盖缴费年限内的视同缴费部分）；缴费年限留空按 0 参与，缴费年限自身非法时只报字段错误、跳过交叉校验
+- 表单使用 `novalidate`，关闭浏览器原生约束校验拦截，所有输入（包括非整百金额、小数年限）统一走 `validateInputs()` 与本地化错误文案
 - `null` / `undefined` 整体按空表单处理，报带错误码的错误而不是抛原始 TypeError
 
-上限统一收敛在 `usePensionCalculator.js` 的 `LIMITS` 常量里，只用于拦截明显不合理的输入与浮点溢出；即便如此，规则系数若被配得极大仍可能相乘溢出，`calculatePension()` 在返回前兜底检查结果是否有限，不把 `Infinity` 交给界面。
+上限统一收敛在 `usePensionCalculator.js` 的 `LIMITS` 常量里，只用于拦截明显不合理的输入与浮点溢出；即便如此，规则系数若被配得极大仍可能相乘溢出，`calculatePension()` 在返回前兜底检查合计与三个分项结果是否有限，不把 `Infinity` 交给界面（溢出抛 `calculationOverflow`）。
 
 `validateInputs()` 返回 `{ 字段名: 错误码 }`，错误码与字段同名；计算层遇到规则缺失等异常时抛 `Error` 并挂 `code`。文案统一在 `src/locales/*.json` 的 `errors.<code>` 下维护，逻辑层不出现自然语言，英文界面不会冒出中文报错。
 
-可用的错误码：`averageSalary`、`indexedSalary`、`contributionYears`、`personalAccountBalance`、`transitionYears`、`retirementAge`、`regionNotFound`、`versionNotFound`、`distributionMonths`、`exportFailed`、`unknown`。
+可用的错误码：`averageSalary`、`indexedSalary`、`contributionYears`、`personalAccountBalance`、`transitionYears`、`retirementAge`、`regionNotFound`、`versionNotFound`、`distributionMonths`、`calculationOverflow`、`exportFailed`、`unknown`。
 
 ## 4. 规则配置
 
@@ -108,18 +109,25 @@
 
 - `GET /health`：返回 `{ status, mongo, uptime }`，MongoDB 未连上时 `mongo` 为 `false`，服务仍可用
 - `POST /api/log`：只接受 `{ region }`，`ip` 取请求来源 `req.ip`，不接受客户端传入
-- `region` 缺失、非字符串或超过 32 字符返回 `400 invalid_region`
+- 请求体是 JSON 数组时返回 `400 invalid_body`（接口只接受对象类型请求体）
+- `region` 缺失、非字符串或超过 32 字符返回 `400 invalid_region`；写入成功返回 `201`，MongoDB 写入失败返回 `500 storage_error`
 - MongoDB 未连接时直接返回 `503 storage_unavailable`，不用 mongoose 缓冲等 10 秒超时
 - 未知路由统一 `404 {"error":"not_found"}`；请求体不是合法 JSON 返回 `400 invalid_request`，超过 16kb 返回 `413 invalid_request`
-- 配置走环境变量 `PORT`、`MONGO_URI`，`.env` 固定从仓库根目录读取（参考 `.env.example`）
+- 配置走环境变量 `PORT`、`HOST`、`MONGO_URI`、`CORS_ORIGIN`，`.env` 固定从仓库根目录读取（参考 `.env.example`）；默认只监听 `127.0.0.1` 且不发送 CORS 允许头，开放外部访问前需自行增加鉴权/限流
 
 注意：前端当前**没有**调用该接口，服务只是预留。若要接入，应在计算成功时上报；上报不阻塞计算结果展示，失败静默即可。
 
-## 6. 构建产物
+## 6. 导出与状态一致性
+
+- 计算成功时保存「输入快照 + 规则版本 + 结果」到 `lastCalculation`，JSON/PNG/PDF 导出只读取该快照
+- 任一表单字段或规则年份变化会清空旧结果与快照，用户需重新点击计算，避免界面/导出物出现新输入配旧结果
+- 表单使用 `novalidate`，关闭原生约束校验拦截，所有输入统一由 `validateInputs()` 校验并展示本地化文案
+
+## 7. 构建产物
 
 以下为 2026-12 实测（webpack 输出，未压缩）：
 
-- 首屏只加载 `chunk-vendors`（约 150 KiB）、`index`（约 20 KiB）与 CSS（约 2 KiB），合计约 172 KiB，不含任何导出依赖
+- 首屏只加载 `chunk-vendors`（约 150 KiB）、`index`（约 21 KiB）与 CSS（约 2 KiB），合计约 173 KiB，不含任何导出依赖
 - `export-image` chunk（约 199 KiB）就是 html2canvas 本体，点击「导出图片/PDF」时才加载
 - `export-pdf` chunk（约 352 KiB，jspdf 本体与 fflate）连同其依赖 chunk `427`（raf、rgbcolor、core-js 补丁，约 144 KiB）与 `179`（DOMPurify，约 22 KiB）只在点击「导出 PDF」时加载；jspdf 内部还会再懒加载一次 html2canvas（复用 `export-image` chunk）
 - 点击「导出图片」实际下载约 199 KiB，点击「导出 PDF」实际下载约 518 KiB（含共享的 html2canvas）

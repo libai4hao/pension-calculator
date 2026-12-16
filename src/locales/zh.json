@@ -29,6 +29,7 @@
   "exportPng": "导出图片",
   "exportPdf": "导出 PDF",
   "exporting": "导出中…",
+  "disclaimer": "结果仅用于粗略估算，不能作为实际待遇依据；真实待遇以社保经办机构核定为准。",
   "unit": {
     "year": "年",
     "age": "岁",
@@ -44,6 +45,7 @@
     "regionNotFound": "该地区还没有配置计算规则。",
     "versionNotFound": "该地区还没有配置这个规则年份。",
     "distributionMonths": "该退休年龄没有对应的计发月数。",
+    "calculationOverflow": "计算结果超出可表示范围，请检查输入或规则配置。",
     "exportFailed": "导出失败，请重试。",
     "unknown": "计算出错，请检查输入后重试。"
   }

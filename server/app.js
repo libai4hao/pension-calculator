@@ -10,7 +10,9 @@ const createApp = () => {
   const app = express()
 
   app.disable('x-powered-by')
-  app.use(cors())
+  // 默认不发送 CORS 允许头；需要跨域时通过 CORS_ORIGIN 指定唯一允许的来源
+  const corsOrigin = process.env.CORS_ORIGIN
+  app.use(cors(corsOrigin ? { origin: corsOrigin } : { origin: false }))
   app.use(express.json({ limit: '16kb' }))
 
   app.get('/health', (req, res) => {

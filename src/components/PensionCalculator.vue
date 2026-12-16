@@ -5,7 +5,7 @@
       <p class="description">{{ t('description') }}</p>
     </header>
 
-    <form @submit.prevent="handleCalculate">
+    <form novalidate @submit.prevent="handleCalculate">
       <p class="guide">{{ t('guide') }}</p>
 
       <div class="form-row">
@@ -36,7 +36,7 @@
             v-model.number="form.averageSalary"
             type="number"
             min="0"
-            step="100"
+            step="any"
           />
           <span v-if="errors.averageSalary" class="error">{{ errorText('averageSalary') }}</span>
         </div>
@@ -48,7 +48,7 @@
             v-model.number="form.indexedSalary"
             type="number"
             min="0"
-            step="100"
+            step="any"
             :placeholder="t('indexedSalaryPlaceholder')"
           />
           <span v-if="errors.indexedSalary" class="error">{{ errorText('indexedSalary') }}</span>
@@ -63,7 +63,7 @@
             v-model.number="form.contributionYears"
             type="number"
             min="0"
-            step="1"
+            step="any"
           />
           <span v-if="errors.contributionYears" class="error">
             {{ errorText('contributionYears') }}
@@ -77,7 +77,7 @@
             v-model.number="form.personalAccountBalance"
             type="number"
             min="0"
-            step="1000"
+            step="any"
           />
           <span v-if="errors.personalAccountBalance" class="error">
             {{ errorText('personalAccountBalance') }}
@@ -103,7 +103,7 @@
             v-model.number="form.transitionYears"
             type="number"
             min="0"
-            step="1"
+            step="any"
           />
           <span v-if="errors.transitionYears" class="error">
             {{ errorText('transitionYears') }}
@@ -163,11 +163,13 @@
 
       <p v-if="exportError" class="error">{{ exportError }}</p>
     </section>
+
+    <p class="disclaimer">{{ t('disclaimer') }}</p>
   </div>
 </template>
 
 <script>
-import { reactive, ref } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   DEFAULT_INPUTS,
@@ -197,6 +199,8 @@ export default {
     )
 
     const result = ref(null)
+    /** 本次成功计算对应的输入快照 + 结果，导出只读取它，避免与当前表单失配 */
+    const lastCalculation = ref(null)
     const errors = ref({})
     const ruleError = ref('')
     const exportError = ref('')
@@ -225,14 +229,17 @@ export default {
       ruleError.value = ''
       exportError.value = ''
       result.value = null
+      lastCalculation.value = null
       if (!validate()) return
 
       try {
-        result.value = calculatePension({
+        const calculated = calculatePension({
           ...form,
           selectedRegion: selectedRegion.value,
           selectedVersion: selectedVersion.value,
         })
+        result.value = calculated
+        lastCalculation.value = { ...buildInputSnapshot(), result: calculated }
       } catch (error) {
         ruleError.value = messageOf(error.code)
       }
@@ -242,6 +249,7 @@ export default {
       versions.value = getVersions(selectedRegion.value)
       selectedVersion.value = versions.value[0] || ''
       result.value = null
+      lastCalculation.value = null
       ruleError.value = ''
       exportError.value = ''
     }
@@ -249,12 +257,32 @@ export default {
     const resetForm = () => {
       Object.assign(form, DEFAULT_INPUTS)
       result.value = null
+      lastCalculation.value = null
       errors.value = {}
       ruleError.value = ''
       exportError.value = ''
     }
 
-    const exportPayload = () => ({
+    // 任一表单字段或规则年份变化后，旧结果不再可信，统一清空等待重新计算
+    watch(
+      () => [
+        form.averageSalary,
+        form.indexedSalary,
+        form.contributionYears,
+        form.personalAccountBalance,
+        form.retirementAge,
+        form.transitionYears,
+        selectedVersion.value,
+      ],
+      () => {
+        if (!result.value && !lastCalculation.value) return
+        result.value = null
+        lastCalculation.value = null
+        exportError.value = ''
+      }
+    )
+
+    const buildInputSnapshot = () => ({
       region: selectedRegion.value,
       version: selectedVersion.value,
       averageSalary: Number(form.averageSalary),
@@ -263,7 +291,11 @@ export default {
       personalAccountBalance: Number(form.personalAccountBalance),
       retirementAge: Number(form.retirementAge),
       transitionYears: Number(form.transitionYears),
-      result: result.value,
+    })
+
+    const exportPayload = () => ({
+      ...lastCalculation.value,
+      result: { ...lastCalculation.value.result },
     })
 
     const download = (url, filename) => {
@@ -276,14 +308,15 @@ export default {
     }
 
     const exportJson = () => {
-      if (!result.value || exporting.value) return
+      if (!result.value || !lastCalculation.value || exporting.value) return
+      exportError.value = ''
       try {
         const blob = new Blob([JSON.stringify(exportPayload(), null, 2)], {
           type: 'application/json',
         })
         const url = URL.createObjectURL(blob)
         download(url, 'pension-result.json')
-        URL.revokeObjectURL(url)
+        setTimeout(() => URL.revokeObjectURL(url), 0)
       } catch (error) {
         exportError.value = messageOf('exportFailed')
       }
@@ -300,7 +333,7 @@ export default {
     }
 
     const exportPng = async () => {
-      if (!result.value || exporting.value) return
+      if (!result.value || !lastCalculation.value || exporting.value) return
       exporting.value = 'png'
       exportError.value = ''
       try {
@@ -314,7 +347,7 @@ export default {
     }
 
     const exportPdf = async () => {
-      if (!result.value || exporting.value) return
+      if (!result.value || !lastCalculation.value || exporting.value) return
       exporting.value = 'pdf'
       exportError.value = ''
       try {
@@ -487,5 +520,14 @@ button:disabled {
   padding: 0.4rem 0;
   border-bottom: 1px dashed #e0e0e0;
   font-size: 0.95rem;
+}
+
+.disclaimer {
+  margin: 1.5rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid #e0e0e0;
+  color: #666;
+  font-size: 0.8rem;
+  line-height: 1.5;
 }
 </style>
